@@ -1,0 +1,35 @@
+// Database schema. After a change run `npm run db:migrate -- --name <what-changed>`.
+// The connection URL lives in prisma.config.ts (read from DATABASE_URL).
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Who did what, and when. Rows are only ever added, never changed or deleted.
+/// Health data rules (GDPR art. 32) need a trail of who opened or changed a record.
+/// No foreign keys on purpose: the trail must stay when a user or record is deleted.
+model AuditEvent {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  at         DateTime @default(now()) @db.Timestamptz(3)
+  /// User id, or null for the system or a visitor who is not signed in.
+  actorId    String?
+  actorRole  String?
+  /// Dotted name, for example "auth.sign_in" or "patient.record.view".
+  action     String
+  targetType String?
+  targetId   String?
+  /// Never put medical details here: only ids, reasons and outcomes.
+  details    Json?
+  ip         String?
+
+  @@index([actorId, at])
+  @@index([targetType, targetId, at])
+  @@index([action, at])
+  @@map("audit_events")
+}
