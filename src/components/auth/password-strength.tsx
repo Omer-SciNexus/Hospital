@@ -20,7 +20,7 @@ const levels = [
 ];
 
 /** Four-segment strength bar with a short label under a password field. */
-export function PasswordStrength({ value }: { value: string }) {
+export function PasswordStrength({ value, hint = "Use 10+ characters, a number and a symbol" }: { value: string; hint?: string }) {
   const score = passwordScore(value);
   const level = levels[score];
   return (
@@ -32,7 +32,7 @@ export function PasswordStrength({ value }: { value: string }) {
       </div>
       <p className="flex justify-between text-xs">
         <span className={cn("font-semibold", level.text)}>Password strength: {value ? level.label : "-"}</span>
-        <span className="text-muted-foreground">Use 10+ characters, a number and a symbol</span>
+        <span className="text-muted-foreground">{hint}</span>
       </p>
     </div>
   );

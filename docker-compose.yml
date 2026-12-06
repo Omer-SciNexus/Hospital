@@ -51,9 +51,18 @@ services:
       target: runner
       args:
         NEXT_PUBLIC_DEMO_MODE: ${NEXT_PUBLIC_DEMO_MODE:-true}
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
     restart: unless-stopped
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-aurelia}:${POSTGRES_PASSWORD:-aurelia}@db:5432/${POSTGRES_DB:-aurelia}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
+      # The local test inbox. Point these at a real EU email provider in production.
+      SMTP_HOST: ${DOCKER_SMTP_HOST:-mail}
+      SMTP_PORT: ${DOCKER_SMTP_PORT:-1025}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_SECURE: ${SMTP_SECURE:-}
+      MAIL_FROM: ${MAIL_FROM:-Aurelia Hospital <no-reply@aurelia.local>}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       TRIAGE_MODE: ${TRIAGE_MODE:-}
     ports:

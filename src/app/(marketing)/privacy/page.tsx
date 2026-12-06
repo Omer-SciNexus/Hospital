@@ -1,0 +1,83 @@
+import type { Metadata } from "next";
+import { PRIVACY_NOTICE_VERSION } from "@/config/legal";
+import { site } from "@/config/site";
+import { Breadcrumbs } from "@/components/marketing/page-hero";
+
+export const metadata: Metadata = {
+  title: "Privacy notice",
+  description: `How ${site.name} uses and protects your personal and health data.`,
+};
+
+const sections: { title: string; body: string[] }[] = [
+  {
+    title: "Who is responsible",
+    body: [
+      `${site.name} is responsible for your data (the "controller"). You can reach our data protection officer at ${site.email}.`,
+    ],
+  },
+  {
+    title: "What we collect",
+    body: [
+      "Account details: your name, email address and password (stored only as a secure hash).",
+      "Security details: when and from which device you sign in, so we can protect your account.",
+      "Health details that you or your care team add, such as appointments and visit notes.",
+    ],
+  },
+  {
+    title: "Why we use it",
+    body: [
+      "To give you access to the patient portal, to book and manage your care, and to keep your account safe.",
+      "Health data is special category data under the GDPR (article 9). We use it only to provide your care.",
+    ],
+  },
+  {
+    title: "Who can see it",
+    body: [
+      "Only the staff who care for you. Every time someone opens your record, we log who did it and when.",
+      "We do not sell your data and we do not use it for advertising.",
+    ],
+  },
+  {
+    title: "Where it is stored and for how long",
+    body: [
+      "Your data is stored on servers in the European Union.",
+      "Medical records are kept for the period the law requires. Account and security logs are kept only as long as needed.",
+    ],
+  },
+  {
+    title: "Your rights",
+    body: [
+      "You can ask to see, correct, download or delete your data, and you can object to some uses of it.",
+      "You can also complain to your national data protection authority.",
+    ],
+  },
+];
+
+export default function PrivacyPage() {
+  return (
+    <section className="container-page max-w-3xl py-12 sm:py-16">
+      <Breadcrumbs items={[{ label: "Privacy notice" }]} />
+      <h1 className="mt-6 text-4xl font-extrabold sm:text-5xl">Privacy notice</h1>
+      <p className="mt-4 text-lg text-muted-foreground">How {site.name} uses and protects your personal and health data.</p>
+      <div className="mt-8">
+        <p role="note" className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
+          <strong>Draft.</strong> This text is a first draft. A lawyer or data protection officer must check it before
+          real patients use the portal.
+        </p>
+        <div className="mt-10 space-y-10">
+          {sections.map((s) => (
+            <div key={s.title}>
+              <h2 className="text-2xl font-bold">{s.title}</h2>
+              <div className="mt-3 space-y-3 text-muted-foreground">
+                {s.body.map((line) => (
+                  <p key={line}>{line}</p>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+        <p className="mt-12 text-sm text-muted-foreground">Version {PRIVACY_NOTICE_VERSION}</p>
+      </div>
+    </section>
+  );
+}

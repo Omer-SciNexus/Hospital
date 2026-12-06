@@ -14,10 +14,10 @@ so rebuild after you change it.
 
 | | Demo mode (`true`, default) | Real mode (`false`) |
 |---|---|---|
-| Sign-in | Any email works, or pick a role | Closed until real accounts are ready |
-| Dashboards | All screens, made-up data | Closed until each part is ready |
+| Sign-in | Any email works, or pick a role | Real patient accounts (see below) |
+| Dashboards | All screens, made-up data | Overview and Account & security; more as each part is ready |
 | Data | Saved only in the visitor's browser | Saved in PostgreSQL |
-| Database | Optional | Required |
+| Database and email | Optional | Required |
 
 ## What you need
 
@@ -39,6 +39,42 @@ Check that everything is connected: open http://localhost:3000/api/health. You s
 
 The test mail inbox is at http://localhost:8025. Every email the app sends lands there.
 Nothing reaches real people.
+
+### Try real accounts
+
+In `.env`, set `NEXT_PUBLIC_DEMO_MODE=false`, fill in `BETTER_AUTH_SECRET` (the command is
+in `.env.example`) and set `NEXT_PUBLIC_SITE_URL` to the address you open, for example
+`http://localhost:3000`. Restart `npm run dev`. Sign up, then open the confirmation email
+in the test inbox.
+
+Use `127.0.0.1`, not `localhost`, for `DATABASE_URL` and `SMTP_HOST`. On some machines
+`localhost` means the IPv6 address, which Docker does not listen on.
+
+## Accounts (real mode)
+
+Sign-in uses [Better Auth](https://www.better-auth.com) with sessions stored in PostgreSQL.
+The setup is in `src/server/auth.ts`.
+
+- **Patients sign up themselves** and must confirm their email before they can sign in.
+  They must accept the privacy notice; the version and time are saved on the account.
+- **Passwords:** at least 12 characters. Passwords found in known data leaks are refused
+  (only the first 5 characters of the password's SHA-1 hash leave the server).
+- **No account guessing:** sign-up, sign-in and "forgot password" give the same answer
+  whether or not an email has an account. If someone signs up with a known email, the
+  owner gets an email instead.
+- **Password reset** links work once, for 1 hour. A reset or a change signs the person out
+  everywhere else and sends a "your password was changed" email.
+- **Limits:** for example 10 sign-in tries per minute from one address. Counters are in the
+  database, so they hold across restarts.
+- **Roles** (`patient`, `doctor`, …) are stored on the account and can never be set from a
+  form. Everyone who signs up is a patient. Staff accounts come in a later step.
+- **Audit trail:** sign-ups, sign-ins, email checks and password changes are written to
+  `audit_events`, with ids only, no personal details.
+- Sign-in endpoints that we do not use (social login, account deletion, email change) are
+  switched off.
+
+If an email cannot be sent, the person still sees "check your inbox" (so the page reveals
+nothing), and the server logs `Email not sent`. Watch for that line in production.
 
 ## Useful commands
 
@@ -72,7 +108,8 @@ first.
 | `src/components` | UI pieces, grouped by area |
 | `src/config` | Departments, navigation, site details, demo switch |
 | `src/data`, `src/store` | Demo data and demo browser storage. They are replaced part by part. |
-| `src/server` | Code that runs only on the server: settings, database |
+| `src/server` | Code that runs only on the server: settings, database, sign-in, email, audit trail |
+| `src/components/account`, `src/components/auth/account` | Real-mode dashboard and account forms |
 | `src/lib/triage` | The "Find my department" chatbot |
 | `prisma` | Database schema and migrations |
 

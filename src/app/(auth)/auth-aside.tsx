@@ -12,8 +12,8 @@ const panels: Record<string, { image: string; title: string; text: string }> = {
   },
   "/sign-up": {
     image: "/images/auth/signup.png",
-    title: "Care for the whole family.",
-    text: "One account for you and the people you look after.",
+    title: "Your care, close at hand.",
+    text: "Book visits and follow your care in one secure place.",
   },
   "/forgot-password": {
     image: "/images/auth/forgot-password.png",
