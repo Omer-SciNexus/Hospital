@@ -3,7 +3,11 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   resolve: {
-    alias: { "@": path.resolve(__dirname, "src") },
+    alias: {
+      "@": path.resolve(__dirname, "src"),
+      // The real package throws outside the Next.js server; tests run server code directly.
+      "server-only": path.resolve(__dirname, "src/test/server-only.ts"),
+    },
   },
   test: {
     environment: "node",
