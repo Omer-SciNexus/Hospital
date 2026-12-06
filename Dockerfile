@@ -17,12 +17,18 @@ FROM deps AS migrate
 CMD ["npx", "prisma", "migrate", "deploy"]
 
 FROM deps AS builder
+# NEXT_PUBLIC_* values are baked into the build, so they are build arguments.
 ARG NEXT_PUBLIC_DEMO_MODE=true
+ARG NEXT_PUBLIC_SITE_URL=http://localhost:3000
 ENV NEXT_PUBLIC_DEMO_MODE=$NEXT_PUBLIC_DEMO_MODE
+ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL
 ENV BUILD_STANDALONE=1
-# Placeholder so the settings check passes in real mode. Nothing connects during the
-# build, and this stage's ENV does not reach the runner image.
+# Placeholders so the settings check passes in real mode. Nothing connects or signs
+# anything during the build, and this stage's ENV does not reach the runner image.
 ENV DATABASE_URL=postgresql://build:build@localhost:5432/build
+ENV BETTER_AUTH_SECRET=build-time-placeholder-not-used-at-runtime
+ENV SMTP_HOST=localhost
+ENV MAIL_FROM=build@localhost
 COPY . .
 # The Prisma client was made by `npm ci` (postinstall) in the deps stage.
 RUN NODE_OPTIONS=--max-old-space-size=8192 npm run build

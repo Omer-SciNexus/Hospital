@@ -11,6 +11,91 @@ datasource db {
   provider = "postgresql"
 }
 
+// ---------------------------------------------------------------------------
+// Accounts. Field names follow Better Auth (src/server/auth.ts); do not rename.
+// ---------------------------------------------------------------------------
+
+model User {
+  id                      String    @id
+  name                    String
+  /// Always stored in lower case.
+  email                   String    @unique
+  emailVerified           Boolean   @default(false)
+  image                   String?
+  createdAt               DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt               DateTime  @updatedAt @db.Timestamptz(3)
+  /// patient, doctor, nurse, admin, pharmacist, billing, reception. Never set from a form.
+  roles                   String[]  @default(["patient"])
+  /// The privacy notice version this person accepted at sign-up (src/config/legal.ts).
+  privacyNoticeVersion    String?
+  privacyNoticeAcceptedAt DateTime? @db.Timestamptz(3)
+
+  sessions Session[]
+  accounts Account[]
+
+  @@map("users")
+}
+
+model Session {
+  id        String   @id
+  /// Random value kept in the session cookie.
+  token     String   @unique
+  expiresAt DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+/// Sign-in methods. For email + password: providerId "credential", and `password` holds the hash.
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime? @db.Timestamptz(3)
+  refreshTokenExpiresAt DateTime? @db.Timestamptz(3)
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@index([userId])
+  @@map("accounts")
+}
+
+/// One-time tokens, for example password reset links.
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([identifier])
+  @@map("verifications")
+}
+
+/// Request counters for sign-in limits. In the database so limits hold across restarts and servers.
+model RateLimit {
+  id          String @id
+  key         String @unique
+  count       Int
+  lastRequest BigInt
+
+  @@map("rate_limits")
+}
+
 /// Who did what, and when. Rows are only ever added, never changed or deleted.
 /// Health data rules (GDPR art. 32) need a trail of who opened or changed a record.
 /// No foreign keys on purpose: the trail must stay when a user or record is deleted.
