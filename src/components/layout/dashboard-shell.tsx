@@ -69,6 +69,10 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         <main id="main" className="flex-1 p-4 sm:p-6 lg:p-8">
+          <p className="mb-6 rounded-2xl border border-border bg-surface-2 px-4 py-2.5 text-sm text-muted-foreground">
+            <strong className="font-semibold text-foreground">Demo:</strong> all people and data here are made up, and your
+            changes are saved only in this browser.
+          </p>
           {children}
         </main>
       </div>
