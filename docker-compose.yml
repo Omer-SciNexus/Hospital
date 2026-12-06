@@ -1,0 +1,66 @@
+# Local services for development.
+#
+#   docker compose up -d                 database + mail catcher
+#   docker compose --profile app up -d   also build and run the app itself
+#
+# Host ports can be changed in .env (POSTGRES_PORT, MAIL_UI_PORT, MAIL_SMTP_PORT, APP_PORT).
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-aurelia}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aurelia}
+      POSTGRES_DB: ${POSTGRES_DB:-aurelia}
+    ports:
+      # 5433 on the host, because 5432 is often taken by a local Postgres.
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Catches every email the app sends. Open http://localhost:8025 to read them.
+  mail:
+    image: axllent/mailpit:v1.27
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MAIL_UI_PORT:-8025}:8025"
+      - "127.0.0.1:${MAIL_SMTP_PORT:-1025}:1025"
+
+  # Runs database migrations once, then stops. The app waits for it.
+  migrate:
+    profiles: ["app"]
+    build:
+      context: .
+      target: migrate
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-aurelia}:${POSTGRES_PASSWORD:-aurelia}@db:5432/${POSTGRES_DB:-aurelia}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    profiles: ["app"]
+    build:
+      context: .
+      target: runner
+      args:
+        NEXT_PUBLIC_DEMO_MODE: ${NEXT_PUBLIC_DEMO_MODE:-true}
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-aurelia}:${POSTGRES_PASSWORD:-aurelia}@db:5432/${POSTGRES_DB:-aurelia}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      TRIAGE_MODE: ${TRIAGE_MODE:-}
+    ports:
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  db-data:
