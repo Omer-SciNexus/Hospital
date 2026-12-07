@@ -32,3 +32,13 @@ export function formatDate(iso: string) {
     new Date(iso),
   );
 }
+
+/** A calendar day stored as midnight UTC ("1990-05-01"), shown the same in every time zone. */
+export function formatDay(isoDay: string) {
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(`${isoDay.slice(0, 10)}T00:00:00Z`));
+}
+
+/** Date and time in the viewer's own time zone. */
+export function formatDateTime(iso: string) {
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+}

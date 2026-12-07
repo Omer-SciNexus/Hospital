@@ -1,0 +1,27 @@
+import { describe, expect, it } from "vitest";
+import { accountNavFor, isLiveDashboardPath } from "./account";
+
+describe("isLiveDashboardPath", () => {
+  it("opens live screens and the pages below reception", () => {
+    expect(isLiveDashboardPath("/dashboard")).toBe(true);
+    expect(isLiveDashboardPath("/dashboard/link-record")).toBe(true);
+    expect(isLiveDashboardPath("/dashboard/reception")).toBe(true);
+    expect(isLiveDashboardPath("/dashboard/reception/0193a5b2-0000-7000-8000-000000000000")).toBe(true);
+  });
+
+  it("keeps demo-only screens closed", () => {
+    expect(isLiveDashboardPath("/dashboard/patients")).toBe(false);
+    expect(isLiveDashboardPath("/dashboard/receptionist")).toBe(false);
+    expect(isLiveDashboardPath("/dashboard/staff/x")).toBe(false);
+  });
+});
+
+describe("accountNavFor", () => {
+  const hrefs = (roles: string[]) => accountNavFor(roles).map((item) => item.href);
+
+  it("shows each role only its own screens", () => {
+    expect(hrefs(["patient"])).toEqual(["/dashboard", "/dashboard/link-record", "/dashboard/settings"]);
+    expect(hrefs(["reception"])).toEqual(["/dashboard", "/dashboard/reception", "/dashboard/settings"]);
+    expect(hrefs(["admin"])).toEqual(["/dashboard", "/dashboard/staff", "/dashboard/settings"]);
+  });
+});
