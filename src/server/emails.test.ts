@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountExists, passwordChanged, resetPassword, verifyEmail } from "./emails";
+import { accountExists, newDeviceSignIn, passwordChanged, resetPassword, signInPaused, verifyEmail } from "./emails";
 
 describe("account emails", () => {
   it("puts the link in both versions", () => {
@@ -18,9 +18,16 @@ describe("account emails", () => {
   });
 
   it("has a subject and no empty greeting", () => {
-    for (const email of [verifyEmail("", "u"), resetPassword(" ", "u"), accountExists("A", "s", "r"), passwordChanged("A")]) {
+    for (const email of [verifyEmail("", "u"), resetPassword(" ", "u"), accountExists("A", "s", "r"), passwordChanged("A"), signInPaused("A", 15, "r"), newDeviceSignIn("A", { device: "d", when: "w", ip: null }, "s")]) {
       expect(email.subject.length).toBeGreaterThan(5);
       expect(email.text).not.toMatch(/^Hello ,/);
     }
+  });
+
+  it("names the device in the new-device alert, and leaves out a missing IP", () => {
+    const email = newDeviceSignIn("Sara", { device: "Firefox on Linux", when: "7 December 2026, 14:03 UTC", ip: null }, "http://localhost:3000/dashboard/settings");
+    expect(email.text).toContain("Device: Firefox on Linux");
+    expect(email.text).not.toContain("IP address");
+    expect(newDeviceSignIn("Sara", { device: "x", when: "y", ip: "203.0.113.9" }, "s").text).toContain("IP address: 203.0.113.9");
   });
 });

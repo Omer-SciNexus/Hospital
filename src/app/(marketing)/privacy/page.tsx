@@ -20,6 +20,7 @@ const sections: { title: string; body: string[] }[] = [
     body: [
       "Account details: your name, email address and password (stored only as a secure hash).",
       "Security details: when and from which device you sign in, so we can protect your account.",
+      "Cookies: only the ones we need to keep you signed in and to recognise a browser you used before, so we can warn you about sign-ins from a new device. No tracking or advertising cookies.",
       "Health details that you or your care team add, such as appointments and visit notes.",
     ],
   },
