@@ -82,7 +82,7 @@ export async function breakTheGlass(viewer: Viewer, patientId: string, category:
 
   const expiresAt = new Date(Date.now() + BREAK_GLASS_HOURS * HOUR_MS);
   const access = await db.emergencyAccess.create({ data: { patientId, userId: viewer.id, category, reason, expiresAt }, select: { id: true } });
-  await audit({ action: "patient.emergency_access", actorId: viewer.id, actorRole: role, targetType: "patient", targetId: patientId, details: { accessId: access.id, category } });
+  await audit({ action: "patient.emergency_access", actorId: viewer.id, actorRole: role, targetType: "patient", targetId: patientId, details: { accessId: access.id, category, departments: viewer.departments.join(",") } });
   return { ok: true, expiresAt };
 }
 

@@ -13,6 +13,8 @@ import { PageHeader, Panel } from "@/components/dashboard/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label, NativeSelect, Textarea } from "@/components/ui/form-controls";
+import type { ContactDetailsValues } from "@/lib/contact-details";
+import { ContactPanel } from "./contact-panel";
 import { useAction } from "./use-action";
 
 export interface RecordPatient {
@@ -40,12 +42,16 @@ export function ClinicalRecord({
   emergencyUntil,
   departments,
   careTeam,
+  contact,
+  linked,
 }: {
   patient: RecordPatient;
   basis: AccessBasis;
   emergencyUntil: string | null;
   departments: { name: string; since: string }[];
   careTeam: { name: string; role: string; since: string; isMe: boolean }[];
+  contact: ContactDetailsValues | null;
+  linked: boolean;
 }) {
   const router = useRouter();
   const { pending, error, run } = useAction();
@@ -123,6 +129,7 @@ export function ClinicalRecord({
               <p className="mt-2 text-xs text-muted-foreground">Join when you treat this patient. You keep access after the department&apos;s care ends, until you leave.</p>
             )}
           </Panel>
+          <ContactPanel contact={contact} linked={linked} />
         </div>
       </div>
     </div>

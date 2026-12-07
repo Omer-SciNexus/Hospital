@@ -1,0 +1,39 @@
+import "server-only";
+import { getDb } from "../db";
+import { purgeDueAccounts } from "./deletion";
+
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
+/**
+ * Regular clean-up: deletes accounts whose waiting time is over, and removes
+ * expired sessions, links and old wrong-password counters.
+ * Runs every hour inside the server (src/instrumentation.ts), and can also be
+ * started by a scheduler: npm run data:housekeeping
+ */
+export async function runHousekeeping(now = new Date()) {
+  const db = getDb();
+  const accounts = await purgeDueAccounts(now);
+  const [sessions, verifications, failures] = await Promise.all([
+    db.session.deleteMany({ where: { expiresAt: { lt: now } } }),
+    db.verification.deleteMany({ where: { expiresAt: { lt: now } } }),
+    db.signInFailure.deleteMany({
+      where: { firstAt: { lt: new Date(now.getTime() - DAY_MS) }, OR: [{ lockedUntil: null }, { lockedUntil: { lt: now } }] },
+    }),
+  ]);
+  return { accounts, sessions: sessions.count, verifications: verifications.count, failures: failures.count };
+}
+
+const state = globalThis as unknown as { housekeeping?: NodeJS.Timeout };
+
+/** Starts the hourly clean-up once per server process. Errors are logged without personal data. */
+export function startHousekeeping() {
+  if (state.housekeeping) return;
+  const run = () =>
+    runHousekeeping().catch((error: unknown) => {
+      console.error("Housekeeping failed:", error instanceof Error ? error.name : "unknown");
+    });
+  setTimeout(run, 60_000).unref();
+  state.housekeeping = setInterval(run, HOUR_MS);
+  state.housekeeping.unref();
+}

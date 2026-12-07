@@ -20,6 +20,7 @@ export type AuthErrorCode =
   | "PRIVACY_NOTICE_NOT_ACCEPTED"
   | "ACCOUNT_DISABLED"
   | "SIGN_IN_PAUSED"
+  | "STAFF_EMAIL_MANAGED"
   | "INVALID_CODE"
   | "INVALID_BACKUP_CODE"
   | "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE"
@@ -47,6 +48,8 @@ export function authErrorMessage(error: { status?: number; code?: string; messag
       return "Please read and accept the privacy notice.";
     case "ACCOUNT_DISABLED":
       return "This account is switched off. Please contact the hospital.";
+    case "STAFF_EMAIL_MANAGED":
+      return "Staff emails are changed by an admin.";
     case "SIGN_IN_PAUSED":
       return `Too many wrong passwords, so sign-in is paused for ${SIGN_IN_PAUSE_MINUTES} minutes. To sign in now, use “Forgot password?”.`;
     case "INVALID_CODE":
