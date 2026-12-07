@@ -1,0 +1,32 @@
+import Link from "next/link";
+import { IdCard, ShieldCheck } from "lucide-react";
+import { STAFF_IDLE_MINUTES, STAFF_SESSION_HOURS } from "@/config/roles";
+import { PageHeader, Panel } from "@/components/dashboard/page-header";
+import { Button } from "@/components/ui/button";
+
+/** Real-mode home for staff. Their work screens appear here as each part gets a real backend. */
+export function StaffOverview({ name, isAdmin }: { name: string; isAdmin: boolean }) {
+  const first = name.trim().split(/\s+/)[0];
+  return (
+    <div>
+      <PageHeader eyebrow="Staff" title={`Hello, ${first}`} description="Your work screens open here step by step, as each part of the system goes live." />
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {isAdmin && (
+          <Panel title="Staff accounts">
+            <IdCard className="size-8 text-primary" aria-hidden />
+            <p className="mt-3 text-sm text-muted-foreground">Invite staff, change their access, and reset two-step login for a lost phone.</p>
+            <Button asChild variant="soft" size="sm" className="mt-4">
+              <Link href="/dashboard/staff">Open staff accounts</Link>
+            </Button>
+          </Panel>
+        )}
+        <Panel title="Shared computers">
+          <ShieldCheck className="size-8 text-primary" aria-hidden />
+          <p className="mt-3 text-sm text-muted-foreground">
+            You are signed out after {STAFF_IDLE_MINUTES} minutes without activity, and after {STAFF_SESSION_HOURS} hours at most. Always sign out when you leave.
+          </p>
+        </Panel>
+      </div>
+    </div>
+  );
+}

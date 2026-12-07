@@ -3,18 +3,21 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Siren } from "lucide-react";
-import { accountNav, roleLabels } from "@/config/account";
+import { accountNavFor } from "@/config/account";
+import { isStaff, roleLabels, type AccountRole } from "@/config/roles";
 import { site } from "@/config/site";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/layout/logo";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { Icon } from "@/components/ui/icon";
+import { IdleSignOut } from "./idle-sign-out";
 import { SignOutButton } from "./sign-out-button";
 
 /** Frame for the real-mode dashboard. Gets the person from the server; never from browser storage. */
 export function AccountShell({ name, roles, children }: { name: string; roles: string[]; children: React.ReactNode }) {
   const pathname = usePathname();
-  const roleText = roles.map((r) => roleLabels[r] ?? r).join(" · ");
+  const roleText = roles.map((r) => roleLabels[r as AccountRole] ?? r).join(" · ");
+  const nav = accountNavFor(roles);
 
   return (
     <div className="min-h-dvh bg-background lg:grid lg:grid-cols-[272px_1fr]">
@@ -24,7 +27,7 @@ export function AccountShell({ name, roles, children }: { name: string; roles: s
         </div>
         <nav aria-label="Dashboard" className="overflow-x-auto p-3 lg:flex-1 lg:overflow-y-auto">
           <ul className="flex gap-1 lg:block lg:space-y-0.5">
-            {accountNav.map((item) => {
+            {nav.map((item) => {
               const active = item.href === "/dashboard" ? pathname === "/dashboard" : pathname.startsWith(item.href);
               return (
                 <li key={item.href}>
@@ -66,6 +69,7 @@ export function AccountShell({ name, roles, children }: { name: string; roles: s
         <main id="main" className="flex-1 p-4 sm:p-6 lg:p-8">
           {children}
         </main>
+        {isStaff(roles) && <IdleSignOut />}
       </div>
     </div>
   );

@@ -1,24 +1,20 @@
 import type { NavItem } from "./navigation";
+import { hasRole } from "./roles";
 
 /**
  * Dashboard screens that work in real mode. Every other /dashboard page is demo
  * only, and src/middleware.ts sends real-mode visitors back to the overview.
- * Add a screen here when it gets a real backend.
+ * Add a screen here when it gets a real backend. Each page still checks the
+ * person's role on the server; the menu only hides what they cannot use.
  */
-export const accountNav: NavItem[] = [
-  { label: "Overview", href: "/dashboard", icon: "LayoutDashboard" },
-  { label: "Account & security", href: "/dashboard/settings", icon: "ShieldCheck" },
-];
+const overview: NavItem = { label: "Overview", href: "/dashboard", icon: "LayoutDashboard" };
+const settings: NavItem = { label: "Account & security", href: "/dashboard/settings", icon: "ShieldCheck" };
+const staffAccounts: NavItem = { label: "Staff accounts", href: "/dashboard/staff", icon: "IdCard" };
 
-export const LIVE_DASHBOARD_PATHS = new Set(accountNav.map((item) => item.href));
+const ALL_LIVE: NavItem[] = [overview, staffAccounts, settings];
 
-/** Names shown for the roles stored on an account. */
-export const roleLabels: Record<string, string> = {
-  patient: "Patient",
-  doctor: "Doctor",
-  nurse: "Nurse",
-  admin: "Admin",
-  pharmacist: "Pharmacist / Lab",
-  billing: "Billing / Insurance",
-  reception: "Reception",
-};
+export const LIVE_DASHBOARD_PATHS = new Set(ALL_LIVE.map((item) => item.href));
+
+export function accountNavFor(roles: readonly string[]): NavItem[] {
+  return [overview, ...(hasRole(roles, "admin") ? [staffAccounts] : []), settings];
+}
