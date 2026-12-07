@@ -1,4 +1,5 @@
 import type { NavItem } from "./navigation";
+import { clinicalRoleOf } from "./access";
 import { hasRole } from "./roles";
 
 /**
@@ -10,13 +11,15 @@ import { hasRole } from "./roles";
 const overview: NavItem = { label: "Overview", href: "/dashboard", icon: "LayoutDashboard" };
 const myRecord: NavItem = { label: "My hospital record", href: "/dashboard/link-record", icon: "FileHeart" };
 const reception: NavItem = { label: "Reception", href: "/dashboard/reception", icon: "ClipboardList" };
+const patients: NavItem = { label: "Patients", href: "/dashboard/patients", icon: "Users" };
+const accessReview: NavItem = { label: "Access review", href: "/dashboard/access-review", icon: "FileSearch" };
 const staffAccounts: NavItem = { label: "Staff accounts", href: "/dashboard/staff", icon: "IdCard" };
 const settings: NavItem = { label: "Account & security", href: "/dashboard/settings", icon: "ShieldCheck" };
 
-const ALL_LIVE: NavItem[] = [overview, myRecord, reception, staffAccounts, settings];
+const ALL_LIVE: NavItem[] = [overview, myRecord, patients, reception, staffAccounts, accessReview, settings];
 
 /** Live screens that have pages below them, for example /dashboard/reception/<record>. */
-const LIVE_SECTIONS = [reception.href];
+const LIVE_SECTIONS = [reception.href, patients.href];
 
 const LIVE_DASHBOARD_PATHS = new Set(ALL_LIVE.map((item) => item.href));
 
@@ -29,8 +32,9 @@ export function accountNavFor(roles: readonly string[]): NavItem[] {
   return [
     overview,
     ...(hasRole(roles, "patient") ? [myRecord] : []),
+    ...(clinicalRoleOf(roles) ? [patients] : []),
     ...(hasRole(roles, "reception") ? [reception] : []),
-    ...(hasRole(roles, "admin") ? [staffAccounts] : []),
+    ...(hasRole(roles, "admin") ? [staffAccounts, accessReview] : []),
     settings,
   ];
 }

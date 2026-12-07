@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronRight, Link2, LoaderCircle, Search, UserPlus } from "lucide-react";
+import { ChevronRight, Link2, LoaderCircle, UserPlus } from "lucide-react";
 import { formatDay } from "@/lib/utils";
 import { addPatient, findPatients, type PatientRow } from "@/server/patients/actions";
 import { FormError } from "@/components/auth/account/shared";
@@ -11,6 +11,7 @@ import { PageHeader, Panel } from "@/components/dashboard/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/form-controls";
+import { PatientSearchForm } from "./patient-search";
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -26,90 +27,14 @@ export function ReceptionDesk() {
       />
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_420px]">
         <div className="space-y-6">
-          <SearchForm onResults={setRows} />
+          <Panel title="Find a record">
+            <PatientSearchForm search={findPatients} onResults={setRows} />
+          </Panel>
           {rows && <Results rows={rows} />}
         </div>
         <RegisterForm />
       </div>
     </div>
-  );
-}
-
-function SearchForm({ onResults }: { onResults: (rows: PatientRow[] | null) => void }) {
-  const [by, setBy] = useState<"name" | "mrn">("name");
-  const [mrn, setMrn] = useState("");
-  const [familyName, setFamilyName] = useState("");
-  const [birthDate, setBirthDate] = useState("");
-  const [error, setError] = useState("");
-  const [pending, start] = useTransition();
-
-  function submit(event: React.FormEvent) {
-    event.preventDefault();
-    start(async () => {
-      setError("");
-      const result = await findPatients(by === "mrn" ? { mrn } : { familyName, birthDate });
-      if (result.ok) onResults(result.rows);
-      else {
-        setError(result.error);
-        onResults(null);
-      }
-    });
-  }
-
-  return (
-    <Panel title="Find a record">
-      <form onSubmit={submit} noValidate className="space-y-5">
-        <fieldset className="inline-flex rounded-full bg-muted p-1 text-sm font-semibold">
-          <legend className="sr-only">Search by</legend>
-          {(
-            [
-              ["name", "Name and birth date"],
-              ["mrn", "Hospital number"],
-            ] as const
-          ).map(([value, label]) => (
-            <label
-              key={value}
-              className="cursor-pointer rounded-full px-4 py-1.5 has-[:checked]:bg-surface has-[:checked]:text-primary has-[:checked]:shadow-xs has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-500"
-            >
-              <input
-                type="radio"
-                name="search-by"
-                value={value}
-                className="sr-only"
-                checked={by === value}
-                onChange={() => {
-                  setBy(value);
-                  setError("");
-                }}
-              />
-              {label}
-            </label>
-          ))}
-        </fieldset>
-        {by === "mrn" ? (
-          <div className="space-y-2">
-            <Label htmlFor="rs-mrn">Hospital number</Label>
-            <Input id="rs-mrn" value={mrn} onChange={(e) => setMrn(e.target.value)} placeholder="AH12345678" autoComplete="off" className="font-mono uppercase" />
-          </div>
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="rs-family">Family name</Label>
-              <Input id="rs-family" value={familyName} onChange={(e) => setFamilyName(e.target.value)} autoComplete="off" />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="rs-birth">Birth date</Label>
-              <Input id="rs-birth" type="date" max={today()} value={birthDate} onChange={(e) => setBirthDate(e.target.value)} />
-            </div>
-          </div>
-        )}
-        <FormError message={error} />
-        <Button type="submit" disabled={pending}>
-          {pending ? <LoaderCircle className="animate-spin" aria-hidden /> : <Search aria-hidden />}
-          Search
-        </Button>
-      </form>
-    </Panel>
   );
 }
 

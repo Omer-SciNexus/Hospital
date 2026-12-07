@@ -36,11 +36,13 @@ model User {
   /// Two-step login with an authenticator app. Required for staff.
   twoFactorEnabled        Boolean   @default(false)
 
-  sessions  Session[]
-  accounts  Account[]
-  twoFactor TwoFactor[]
+  sessions        Session[]
+  accounts        Account[]
+  twoFactor       TwoFactor[]
   /// The hospital record of this person, once linked with a code from reception.
-  patient   Patient?
+  patient         Patient?
+  careTeam        CareTeamMember[]
+  emergencyAccess EmergencyAccess[]
 
   @@map("users")
 }
@@ -101,7 +103,10 @@ model Patient {
   /// Staff member who registered the record. Null for imported records.
   createdById String?
 
-  linkCodes PatientLinkCode[]
+  linkCodes       PatientLinkCode[]
+  departmentCare  DepartmentCare[]
+  careTeam        CareTeamMember[]
+  emergencyAccess EmergencyAccess[]
 
   @@index([familyName, birthDate])
   @@map("patients")
@@ -127,6 +132,65 @@ model PatientLinkCode {
 
   @@index([patientId])
   @@map("patient_link_codes")
+}
+
+/// A department is caring for the patient (admission, outpatient treatment). While open, the
+/// doctors and nurses of that department can see the patient.
+model DepartmentCare {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  patientId   String    @db.Uuid
+  patient     Patient   @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  /// Department slug (src/config/departments.ts).
+  department  String
+  startedAt   DateTime  @default(now()) @db.Timestamptz(3)
+  startedById String
+  endedAt     DateTime? @db.Timestamptz(3)
+  endedById   String?
+
+  @@index([department, endedAt])
+  @@index([patientId, endedAt])
+  @@map("department_care")
+}
+
+/// A doctor or nurse treating the patient ("my patients"). Stays until they leave the care team.
+model CareTeamMember {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  patientId String    @db.Uuid
+  patient   Patient   @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// doctor or nurse
+  role      String
+  addedAt   DateTime  @default(now()) @db.Timestamptz(3)
+  endedAt   DateTime? @db.Timestamptz(3)
+
+  @@index([userId, endedAt])
+  @@index([patientId, endedAt])
+  @@map("care_team")
+}
+
+/// "Break the glass": a doctor or nurse opened a patient outside their own patients and
+/// departments, with a reason. Short-lived, and every one is reviewed by an admin.
+model EmergencyAccess {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  patientId     String    @db.Uuid
+  patient       Patient   @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// emergency, covering, consult, other (src/config/access.ts)
+  category      String
+  reason        String
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  expiresAt     DateTime  @db.Timestamptz(3)
+  reviewedAt    DateTime? @db.Timestamptz(3)
+  reviewedById  String?
+  /// justified or not_justified
+  reviewOutcome String?
+  reviewNote    String?
+
+  @@index([userId, patientId, expiresAt])
+  @@index([reviewedAt, createdAt])
+  @@map("emergency_access")
 }
 
 model Session {

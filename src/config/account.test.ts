@@ -7,10 +7,13 @@ describe("isLiveDashboardPath", () => {
     expect(isLiveDashboardPath("/dashboard/link-record")).toBe(true);
     expect(isLiveDashboardPath("/dashboard/reception")).toBe(true);
     expect(isLiveDashboardPath("/dashboard/reception/0193a5b2-0000-7000-8000-000000000000")).toBe(true);
+    expect(isLiveDashboardPath("/dashboard/patients")).toBe(true);
+    expect(isLiveDashboardPath("/dashboard/patients/0193a5b2-0000-7000-8000-000000000000")).toBe(true);
+    expect(isLiveDashboardPath("/dashboard/access-review")).toBe(true);
   });
 
   it("keeps demo-only screens closed", () => {
-    expect(isLiveDashboardPath("/dashboard/patients")).toBe(false);
+    expect(isLiveDashboardPath("/dashboard/appointments")).toBe(false);
     expect(isLiveDashboardPath("/dashboard/receptionist")).toBe(false);
     expect(isLiveDashboardPath("/dashboard/staff/x")).toBe(false);
   });
@@ -22,6 +25,8 @@ describe("accountNavFor", () => {
   it("shows each role only its own screens", () => {
     expect(hrefs(["patient"])).toEqual(["/dashboard", "/dashboard/link-record", "/dashboard/settings"]);
     expect(hrefs(["reception"])).toEqual(["/dashboard", "/dashboard/reception", "/dashboard/settings"]);
-    expect(hrefs(["admin"])).toEqual(["/dashboard", "/dashboard/staff", "/dashboard/settings"]);
+    expect(hrefs(["admin"])).toEqual(["/dashboard", "/dashboard/staff", "/dashboard/access-review", "/dashboard/settings"]);
+    expect(hrefs(["doctor"])).toEqual(["/dashboard", "/dashboard/patients", "/dashboard/settings"]);
+    expect(hrefs(["nurse", "patient"])).toEqual(["/dashboard", "/dashboard/link-record", "/dashboard/patients", "/dashboard/settings"]);
   });
 });

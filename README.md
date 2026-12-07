@@ -15,7 +15,7 @@ so rebuild after you change it.
 | | Demo mode (`true`, default) | Real mode (`false`) |
 |---|---|---|
 | Sign-in | Any email works, or pick a role | Real patient accounts (see below) |
-| Dashboards | All screens, made-up data | Overview, Account & security, My hospital record, Reception, Staff accounts; more as each part is ready |
+| Dashboards | All screens, made-up data | Overview, Account & security, My hospital record, Patients, Reception, Staff accounts, Access review; more as each part is ready |
 | Data | Saved only in the visitor's browser | Saved in PostgreSQL |
 | Database and email | Optional | Required |
 
@@ -120,6 +120,30 @@ Rules:
   link, with a reason.
 - Every search, record view, code, link, unlink and failed try is in the audit trail. Searches
   keep only the kind of search and the number of results, not the names typed.
+
+### Who can open which patient record
+
+Only **doctors and nurses** can open a patient's record (**Patients** in the dashboard). Each
+time, the system checks one of these reasons, strongest first:
+
+1. **Care team.** They joined the patient's care team. This lasts until they leave it.
+2. **Department.** One of their departments is caring for the patient now. Reception adds and
+   ends a department's care on the patient's record at reception. Staff departments are set by
+   an admin on **Staff accounts**.
+3. **Emergency access ("break the glass").** For any other patient they must choose a reason,
+   explain it and confirm. Access lasts **4 hours** and the record shows a red banner. It cannot
+   be used to join the care team.
+
+Without one of these, the record does not open. The attempt is logged.
+
+- **Access review** (admins): every emergency access is listed with the reason and how often the
+  record was opened. An admin marks it *justified* or *not justified* (a note is required for
+  *not justified*). Nobody reviews their own access. Admins see the count on their home page.
+- Every opened record is logged with the reason it was allowed (`care_team`, `department` or
+  `emergency`). The free-text reasons stay in the `emergency_access` table, not in the audit log.
+- Reception can search and register patients but cannot open clinical records. Admins without a
+  doctor or nurse role cannot either.
+- Browser tab titles never show a patient's name.
 
 If an email cannot be sent, the person still sees "check your inbox" (so the page reveals
 nothing), and the server logs `Email not sent`. Watch for that line in production.
