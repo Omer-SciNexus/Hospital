@@ -16,9 +16,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { Label, NativeSelect, Textarea } from "@/components/ui/form-controls";
+import type { ContactDetailsValues } from "@/lib/contact-details";
+import { ContactPanel } from "./contact-panel";
 import { DepartmentCarePanel, type CareRow } from "./department-care-panel";
 
 export interface ReceptionRecordProps {
+  /** From the patient's "My profile"; null when there is none. */
+  contact: ContactDetailsValues | null;
   record: { id: string; mrn: string; name: string; birthDate: string };
   cares: CareRow[];
   linkedAt: string | null;
@@ -33,7 +37,7 @@ interface Slip {
 }
 
 /** One patient record at reception: online account status and the one-time code. */
-export function ReceptionRecord({ record, cares, linkedAt, openCode }: ReceptionRecordProps) {
+export function ReceptionRecord({ record, cares, linkedAt, openCode, contact }: ReceptionRecordProps) {
   const [slip, setSlip] = useState<Slip | null>(null);
   return (
     <div>
@@ -56,6 +60,7 @@ export function ReceptionRecord({ record, cares, linkedAt, openCode }: Reception
             </>
           )}
           <DepartmentCarePanel patientId={record.id} cares={cares} />
+          <ContactPanel contact={contact} linked={!!linkedAt} />
         </div>
         <Panel title="How linking works" className="h-fit">
           <ol className="list-decimal space-y-2 pl-5 text-sm text-muted-foreground">

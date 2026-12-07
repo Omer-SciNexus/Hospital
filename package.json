@@ -16,7 +16,8 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
-    "staff:invite": "tsx --conditions=react-server --tsconfig tsconfig.json scripts/staff-invite.ts"
+    "staff:invite": "tsx --conditions=react-server --tsconfig tsconfig.json scripts/staff-invite.ts",
+    "data:housekeeping": "tsx --conditions=react-server --tsconfig tsconfig.json scripts/housekeeping.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.6.0",

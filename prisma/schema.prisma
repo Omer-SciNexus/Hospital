@@ -35,6 +35,10 @@ model User {
   disabledAt              DateTime? @db.Timestamptz(3)
   /// Two-step login with an authenticator app. Required for staff.
   twoFactorEnabled        Boolean   @default(false)
+  /// The person asked to delete their account. Signing in before `deleteAfter` cancels it.
+  deletionRequestedAt     DateTime? @db.Timestamptz(3)
+  /// The account is deleted for good after this time (src/server/privacy/deletion.ts).
+  deleteAfter             DateTime? @db.Timestamptz(3)
 
   sessions        Session[]
   accounts        Account[]
@@ -44,6 +48,7 @@ model User {
   careTeam        CareTeamMember[]
   emergencyAccess EmergencyAccess[]
   knownDevices    KnownDevice[]
+  contactDetails  ContactDetails?
 
   @@map("users")
 }
@@ -245,6 +250,27 @@ model Verification {
 }
 
 /// Request counters for sign-in limits. In the database so limits hold across restarts and servers.
+/// Contact details a patient keeps up to date in "My profile". Part of the online account:
+/// deleted with it. Reception and the patient's doctors and nurses can see them.
+model ContactDetails {
+  userId            String   @id
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  phone             String?
+  addressLine1      String?
+  addressLine2      String?
+  postalCode        String?
+  city              String?
+  country           String?
+  /// Language code from src/config/profile.ts.
+  language          String?
+  emergencyName     String?
+  emergencyRelation String?
+  emergencyPhone    String?
+  updatedAt         DateTime @updatedAt @db.Timestamptz(3)
+
+  @@map("contact_details")
+}
+
 /// Wrong passwords, counted per email. The key is an HMAC of the email, so no address
 /// is stored, and emails without an account are treated exactly like real ones.
 model SignInFailure {

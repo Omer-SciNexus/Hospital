@@ -198,3 +198,81 @@ export function newDeviceSignIn(name: string, sign: { device: string; when: stri
     }),
   };
 }
+
+/** Step 1 of an email change: sent to the CURRENT address, so a stolen session cannot move the account. */
+export function confirmEmailChange(name: string, newEmail: string, url: string): Email {
+  return {
+    subject: `Confirm the change of your ${site.name} email`,
+    ...build({
+      name,
+      intro: [`You asked to change the email of your account to ${newEmail}.`, "Please confirm that this was you. Then we send one more link to the new address."],
+      button: { label: "Yes, change my email", url },
+      after: ["The link works for 24 hours.", `If you did not ask for this, ignore this email and change your password. Call us on ${site.phone} if you are worried.`],
+    }),
+  };
+}
+
+/** Step 2 of an email change: sent to the NEW address. */
+export function verifyNewEmail(name: string, url: string): Email {
+  return {
+    subject: `Confirm your new email for ${site.name}`,
+    ...build({
+      name,
+      intro: ["Please confirm that this is your new email address for your account."],
+      button: { label: "Confirm my new email", url },
+      after: ["The link works for 24 hours. Your old address works until you confirm.", "If you did not expect this, you can ignore this email."],
+    }),
+  };
+}
+
+/** Sent to the OLD address after the change is done. */
+export function emailChanged(name: string, newEmail: string): Email {
+  return {
+    subject: `Your ${site.name} email was changed`,
+    ...build({
+      name,
+      intro: [`The email of your account is now ${newEmail}. We will send account emails there from now on.`],
+      after: [`If you did not do this, call us now on ${site.phone}.`],
+    }),
+  };
+}
+
+export function deletionScheduled(name: string, deleteOn: string, signInUrl: string): Email {
+  return {
+    subject: `Your ${site.name} account will be deleted`,
+    ...build({
+      name,
+      intro: [
+        `You asked us to delete your online account. We signed you out everywhere, and we will delete it for good on ${deleteOn}.`,
+        "Your hospital record stays with the hospital, because the law requires us to keep medical records.",
+      ],
+      button: { label: "Changed your mind? Sign in", url: signInUrl },
+      after: [`Signing in before ${deleteOn} cancels the deletion.`, `If you did not ask for this, sign in now, change your password and call us on ${site.phone}.`],
+    }),
+  };
+}
+
+export function deletionCancelled(name: string): Email {
+  return {
+    subject: `Your ${site.name} account will not be deleted`,
+    ...build({
+      name,
+      intro: ["You signed in, so we cancelled the deletion of your account. Everything stays as it was."],
+      after: ["To delete it after all, choose “Delete my account” again under Privacy & my data."],
+    }),
+  };
+}
+
+export function accountDeleted(name: string): Email {
+  return {
+    subject: `Your ${site.name} account was deleted`,
+    ...build({
+      name,
+      intro: [
+        "As you asked, we deleted your online account, your contact details and your sign-in data.",
+        "Your hospital record stays with the hospital, as the law requires. To see it again online, create a new account and ask reception for a new code.",
+      ],
+      after: [`Questions? Call us on ${site.phone}.`],
+    }),
+  };
+}

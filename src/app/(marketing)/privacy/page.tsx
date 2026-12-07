@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { PRIVACY_NOTICE_VERSION } from "@/config/legal";
+import { ACCOUNT_DELETION_DAYS } from "@/config/profile";
 import { site } from "@/config/site";
 import { Breadcrumbs } from "@/components/marketing/page-hero";
 
@@ -19,6 +20,7 @@ const sections: { title: string; body: string[] }[] = [
     title: "What we collect",
     body: [
       "Account details: your name, email address and password (stored only as a secure hash).",
+      "Contact details you add under My profile: phone, home address, preferred language and an emergency contact.",
       "Security details: when and from which device you sign in, so we can protect your account.",
       "Cookies: only the ones we need to keep you signed in and to recognise a browser you used before, so we can warn you about sign-ins from a new device. No tracking or advertising cookies.",
       "Health details that you or your care team add, such as appointments and visit notes.",
@@ -35,6 +37,8 @@ const sections: { title: string; body: string[] }[] = [
     title: "Who can see it",
     body: [
       "Only the staff who care for you. Every time someone opens your record, we log who did it and when.",
+      "Reception and the doctors and nurses caring for you can see your contact details.",
+      "Under Privacy & my data you can see when your record was opened, by which role and department, and why.",
       "We do not sell your data and we do not use it for advertising.",
     ],
   },
@@ -43,12 +47,14 @@ const sections: { title: string; body: string[] }[] = [
     body: [
       "Your data is stored on servers in the European Union.",
       "Medical records are kept for the period the law requires. Account and security logs are kept only as long as needed.",
+      `If you delete your online account, we close it at once and delete it after ${ACCOUNT_DELETION_DAYS} days; signing in before then keeps it. Your login, contact details, devices and sign-in data are deleted. Your hospital record stays, because the law requires it.`,
     ],
   },
   {
     title: "Your rights",
     body: [
       "You can ask to see, correct, download or delete your data, and you can object to some uses of it.",
+      "You can download your data and delete your online account yourself, under Privacy & my data.",
       "You can also complain to your national data protection authority.",
     ],
   },

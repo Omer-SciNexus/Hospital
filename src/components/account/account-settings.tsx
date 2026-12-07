@@ -7,9 +7,9 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { KeyRound, LoaderCircle, Save, ShieldCheck } from "lucide-react";
+import { KeyRound, LoaderCircle, Mail, Save, ShieldCheck } from "lucide-react";
 import { authClient, authErrorMessage } from "@/lib/auth-client";
-import { FormError, newPasswordField, PASSWORD_HINT } from "@/components/auth/account/shared";
+import { emailField, FormError, newPasswordField, PASSWORD_HINT } from "@/components/auth/account/shared";
 import { PasswordInput } from "@/components/auth/password-input";
 import { PasswordStrength } from "@/components/auth/password-strength";
 import { PageHeader, Panel } from "@/components/dashboard/page-header";
@@ -37,7 +37,8 @@ export function AccountSettings({
     <div>
       <PageHeader eyebrow="Account" title="Account & security" description="Your name, password, two-step login and where you are signed in." />
       <div className="grid max-w-5xl gap-6 lg:grid-cols-2">
-        <ProfilePanel name={name} email={email} />
+        <ProfilePanel name={name} email={email} staff={staff} />
+        {!staff && <ChangeEmailPanel email={email} />}
         <PasswordPanel />
         <TwoFactorPanel enabled={twoFactorEnabled} staff={staff} />
         <SessionsPanel sessions={sessions} />
@@ -74,7 +75,7 @@ function TwoFactorPanel({ enabled, staff }: { enabled: boolean; staff: boolean }
 
 const profileSchema = z.object({ name: z.string().trim().min(2, "Please enter your full name").max(120, "Please use a shorter name") });
 
-function ProfilePanel({ name, email }: { name: string; email: string }) {
+function ProfilePanel({ name, email, staff }: { name: string; email: string; staff: boolean }) {
   const router = useRouter();
   const [formError, setFormError] = useState("");
   const {
@@ -108,7 +109,7 @@ function ProfilePanel({ name, email }: { name: string; email: string }) {
           <Label htmlFor="acc-email">Email</Label>
           <Input id="acc-email" value={email} readOnly aria-describedby="acc-email-note" className="bg-muted" />
           <p id="acc-email-note" className="text-xs text-muted-foreground">
-            To change your email, please contact us. Changing it online comes later.
+            {staff ? "Staff emails are changed by an admin." : "To change it, use “Change email” on this page."}
           </p>
         </div>
         <FormError message={formError} />
@@ -117,6 +118,71 @@ function ProfilePanel({ name, email }: { name: string; email: string }) {
           Save
         </Button>
       </form>
+    </Panel>
+  );
+}
+
+const changeEmailSchema = z.object({ newEmail: emailField });
+
+/** Patients: two links, first to the current address, then to the new one. */
+function ChangeEmailPanel({ email }: { email: string }) {
+  const [sentFor, setSentFor] = useState<string | null>(null);
+  const [formError, setFormError] = useState("");
+  const {
+    register,
+    handleSubmit,
+    reset,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm<z.infer<typeof changeEmailSchema>>({ resolver: zodResolver(changeEmailSchema), defaultValues: { newEmail: "" } });
+
+  async function onSubmit({ newEmail }: z.infer<typeof changeEmailSchema>) {
+    setFormError("");
+    if (newEmail === email.toLowerCase()) {
+      setError("newEmail", { message: "This is already your email." });
+      return;
+    }
+    const { error } = await authClient.changeEmail({ newEmail, callbackURL: "/email-change?step=check-new" });
+    if (error) {
+      setFormError(authErrorMessage(error));
+      return;
+    }
+    reset();
+    setSentFor(newEmail);
+  }
+
+  return (
+    <Panel title="Change email" description="For your safety, both the current and the new address must confirm.">
+      {sentFor ? (
+        <div className="space-y-4" role="status">
+          <p className="text-sm">
+            <strong>Check your current inbox ({email}).</strong> Open the link there to confirm. Then we send a second link to {sentFor}.
+          </p>
+          <Button variant="outline" size="sm" onClick={() => setSentFor(null)}>
+            Change to another address
+          </Button>
+        </div>
+      ) : (
+        <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
+          <div className="space-y-2">
+            <Label htmlFor="acc-new-email">New email</Label>
+            <Input
+              id="acc-new-email"
+              type="email"
+              autoComplete="email"
+              aria-invalid={!!errors.newEmail}
+              aria-describedby={errors.newEmail ? "acc-new-email-error" : undefined}
+              {...register("newEmail")}
+            />
+            <FieldError id="acc-new-email-error" message={errors.newEmail?.message} />
+          </div>
+          <FormError message={formError} />
+          <Button type="submit" variant="soft" disabled={isSubmitting}>
+            {isSubmitting ? <LoaderCircle className="animate-spin" aria-hidden /> : <Mail aria-hidden />}
+            Send confirmation link
+          </Button>
+        </form>
+      )}
     </Panel>
   );
 }
