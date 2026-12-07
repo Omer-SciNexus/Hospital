@@ -30,6 +30,13 @@ export async function requireSession(returnTo = "/dashboard", { allowWithoutTwoF
   return session;
 }
 
+/** Like requireSession, and the person must have at least one of `roles`. Others get a plain 404. */
+export async function requireAnyRole(roles: readonly AccountRole[], returnTo: string): Promise<SignedIn> {
+  const session = await requireSession(returnTo);
+  if (!roles.some((role) => hasRole(session.user.roles, role))) notFound();
+  return session;
+}
+
 /** Like requireSession, and the person must have `role`. Others get a plain 404. */
 export async function requireRole(role: AccountRole, returnTo: string): Promise<SignedIn> {
   const session = await requireSession(returnTo);
