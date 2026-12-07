@@ -161,3 +161,40 @@ export function recordUnlinked(name: string): Email {
     }),
   };
 }
+
+/** Sent once when wrong passwords pause sign-in to an existing account. */
+export function signInPaused(name: string, minutes: number, resetUrl: string): Email {
+  return {
+    subject: `Sign-in to your ${site.name} account is paused`,
+    ...build({
+      name,
+      intro: [
+        "Someone typed a wrong password for your account several times, so we paused sign-in for your safety.",
+        `You can sign in again in ${minutes} minutes. To sign in now, reset your password.`,
+      ],
+      button: { label: "Reset my password", url: resetUrl },
+      after: [`If this was not you, please reset your password and call us on ${site.phone}.`],
+    }),
+  };
+}
+
+/** Sent when someone signs in from a browser this account has not used before. */
+export function newDeviceSignIn(name: string, sign: { device: string; when: string; ip: string | null }, settingsUrl: string): Email {
+  return {
+    subject: `New sign-in to your ${site.name} account`,
+    ...build({
+      name,
+      intro: [
+        "Your account was just used to sign in from a new device.",
+        `Device: ${sign.device}`,
+        `Time: ${sign.when}`,
+        ...(sign.ip ? [`IP address: ${sign.ip}`] : []),
+      ],
+      button: { label: "Check where I am signed in", url: settingsUrl },
+      after: [
+        "If this was you, you do not need to do anything.",
+        `If it was not you, change your password now and choose “Sign out everywhere else”. Then call us on ${site.phone}.`,
+      ],
+    }),
+  };
+}

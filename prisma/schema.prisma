@@ -43,6 +43,7 @@ model User {
   patient         Patient?
   careTeam        CareTeamMember[]
   emergencyAccess EmergencyAccess[]
+  knownDevices    KnownDevice[]
 
   @@map("users")
 }
@@ -244,6 +245,35 @@ model Verification {
 }
 
 /// Request counters for sign-in limits. In the database so limits hold across restarts and servers.
+/// Wrong passwords, counted per email. The key is an HMAC of the email, so no address
+/// is stored, and emails without an account are treated exactly like real ones.
+model SignInFailure {
+  key         String    @id
+  /// Wrong passwords since `firstAt`.
+  count       Int       @default(0)
+  firstAt     DateTime  @default(now()) @db.Timestamptz(3)
+  /// Sign-in with this email is paused until then.
+  lockedUntil DateTime? @db.Timestamptz(3)
+
+  @@map("sign_in_failures")
+}
+
+/// Browsers a person has signed in from. A sign-in from any other browser sends an alert email.
+model KnownDevice {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// HMAC of the random value in the browser's device cookie. Never the value itself.
+  deviceHash  String
+  /// For example "Chrome on Windows".
+  label       String
+  firstSeenAt DateTime @default(now()) @db.Timestamptz(3)
+  lastSeenAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([userId, deviceHash])
+  @@map("known_devices")
+}
+
 model RateLimit {
   id          String @id
   key         String @unique

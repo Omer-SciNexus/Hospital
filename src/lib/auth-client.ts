@@ -1,5 +1,6 @@
 import { inferAdditionalFields, twoFactorClient } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
+import { SIGN_IN_PAUSE_MINUTES } from "@/config/sign-in";
 import type { Auth } from "@/server/auth";
 
 /** Browser side of sign-in. Talks to /api/auth on the same site. Real mode only. */
@@ -18,6 +19,7 @@ export type AuthErrorCode =
   | "INVALID_TOKEN"
   | "PRIVACY_NOTICE_NOT_ACCEPTED"
   | "ACCOUNT_DISABLED"
+  | "SIGN_IN_PAUSED"
   | "INVALID_CODE"
   | "INVALID_BACKUP_CODE"
   | "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE"
@@ -45,6 +47,8 @@ export function authErrorMessage(error: { status?: number; code?: string; messag
       return "Please read and accept the privacy notice.";
     case "ACCOUNT_DISABLED":
       return "This account is switched off. Please contact the hospital.";
+    case "SIGN_IN_PAUSED":
+      return `Too many wrong passwords, so sign-in is paused for ${SIGN_IN_PAUSE_MINUTES} minutes. To sign in now, use “Forgot password?”.`;
     case "INVALID_CODE":
     case "INVALID_BACKUP_CODE":
       return "That code is not right. Please try again.";

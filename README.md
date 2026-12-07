@@ -70,9 +70,28 @@ The setup is in `src/server/auth.ts`.
   stored on the account and can never be set from a form. Everyone who signs up is a
   patient. One person can have several roles.
 - **Audit trail:** sign-ups, sign-ins, email checks, password changes and every admin
-  action are written to `audit_events`, with ids only, no personal details.
+  action are written to `audit_events`, with ids only (plus the IP address for sign-in
+  events), never names, emails, passwords, tokens or medical details.
 - Sign-in endpoints that we do not use (social login, account deletion, email change,
-  turning two-step login off) are switched off.
+  turning two-step login off, Better Auth's own session list) are switched off.
+
+### Sign-in protection
+
+- **Wrong passwords:** 5 wrong passwords for one email within 15 minutes pause sign-in with that
+  email for 15 minutes, even with the right password. The owner gets an email. Resetting the
+  password ends the pause at once. Emails without an account get exactly the same answers, so
+  the pause tells nobody who has an account. The counter (`sign_in_failures`) stores a keyed
+  hash of the email, never the address.
+- **New device:** each browser gets a random device cookie (`aurelia_device`, http-only; only a
+  keyed hash is stored in `known_devices`). A finished sign-in from a browser the person has not
+  used before sends a "New sign-in" email with the browser, time and IP address. The first browser
+  after sign-up does not. For staff, the email is sent only after the authenticator code.
+- **Account & security** (Settings) shows **where you are signed in** (browser, time, IP), with
+  **Sign out** for each other device and **Sign out everywhere else**, and **recent sign-ins**
+  (last 90 days: sign-ins, wrong passwords, pauses, new devices). Session tokens never reach the
+  browser; the page uses session ids only.
+- All of this is in the audit trail: `auth.sign_in` (with the device name), `auth.sign_in_failed`,
+  `auth.sign_in_paused`, `auth.session_revoked`, `auth.signed_out_everywhere`.
 
 ### Staff accounts
 
