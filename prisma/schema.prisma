@@ -29,11 +29,53 @@ model User {
   /// The privacy notice version this person accepted at sign-up (src/config/legal.ts).
   privacyNoticeVersion    String?
   privacyNoticeAcceptedAt DateTime? @db.Timestamptz(3)
+  /// Department slugs (src/config/departments.ts) a staff member works in. Empty for patients.
+  departments             String[]  @default([])
+  /// Set by an admin. A disabled account cannot sign in and has no sessions.
+  disabledAt              DateTime? @db.Timestamptz(3)
+  /// Two-step login with an authenticator app. Required for staff.
+  twoFactorEnabled        Boolean   @default(false)
 
-  sessions Session[]
-  accounts Account[]
+  sessions  Session[]
+  accounts  Account[]
+  twoFactor TwoFactor[]
 
   @@map("users")
+}
+
+/// Authenticator app secret and backup codes, both encrypted by Better Auth.
+model TwoFactor {
+  id                      String    @id
+  secret                  String
+  backupCodes             String
+  userId                  String
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// False until the person has typed one correct code during setup.
+  verified                Boolean   @default(true)
+  failedVerificationCount Int       @default(0)
+  lockedUntil             DateTime? @db.Timestamptz(3)
+
+  @@index([userId])
+  @@index([secret])
+  @@map("two_factors")
+}
+
+/// Staff join by invitation only. The link holds a random token; only its SHA-256 hash is stored.
+model StaffInvite {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  email       String
+  roles       String[]
+  departments String[]  @default([])
+  tokenHash   String    @unique
+  expiresAt   DateTime  @db.Timestamptz(3)
+  acceptedAt  DateTime? @db.Timestamptz(3)
+  revokedAt   DateTime? @db.Timestamptz(3)
+  /// Null when made with the command-line script (the first admin).
+  invitedById String?
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([email])
+  @@map("staff_invites")
 }
 
 model Session {

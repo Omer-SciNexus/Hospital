@@ -3,9 +3,11 @@ import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
-import { haveIBeenPwned } from "better-auth/plugins";
+import type { BetterAuthPlugin } from "better-auth";
+import { haveIBeenPwned, twoFactor } from "better-auth/plugins";
 import { PRIVACY_NOTICE_VERSION } from "@/config/legal";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/config/password";
+import { isStaff, STAFF_SESSION_HOURS } from "@/config/roles";
 import { site } from "@/config/site";
 import { audit } from "./audit";
 import { getDb } from "./db";
@@ -28,7 +30,43 @@ const UNUSED_PATHS = [
   "/change-email",
   "/delete-user",
   "/delete-user/callback",
+  // Two-step login: only the authenticator app. Staff may not turn it off; a lost
+  // phone is handled by an admin reset (src/server/staff/actions.ts).
+  "/two-factor/disable",
+  "/two-factor/get-totp-uri",
+  "/two-factor/send-otp",
+  "/two-factor/verify-otp",
 ];
+
+/** Requests that end with a real, fully signed-in session. */
+const SIGN_IN_PATHS = new Set(["/sign-in/email", "/verify-email", "/two-factor/verify-totp", "/two-factor/verify-backup-code"]);
+
+/**
+ * Writes the audit row for sign-ins. It is a plugin, listed after twoFactor, so it
+ * runs after the two-step check: a correct password alone is logged as
+ * "second step pending", and only a finished sign-in as "auth.sign_in".
+ */
+const auditSignIns = {
+  id: "audit-sign-ins",
+  hooks: {
+    after: [
+      {
+        matcher: (ctx) => SIGN_IN_PATHS.has(ctx.path ?? ""),
+        handler: createAuthMiddleware(async (ctx) => {
+          const session = ctx.context.newSession;
+          if (session) {
+            await audit({ action: "auth.sign_in", actorId: session.user.id, targetType: "session", targetId: session.session.id, details: { via: ctx.path }, ip: session.session.ipAddress ?? null });
+            return;
+          }
+          const returned = ctx.context.returned as { twoFactorRedirect?: boolean } | undefined;
+          if (ctx.path === "/sign-in/email" && returned && !isAPIError(returned) && returned.twoFactorRedirect) {
+            await audit({ action: "auth.sign_in_second_step_pending", details: { via: ctx.path } });
+          }
+        }),
+      },
+    ],
+  },
+} satisfies BetterAuthPlugin;
 
 function createAuth() {
   const siteUrl = serverEnv.NEXT_PUBLIC_SITE_URL;
@@ -70,6 +108,9 @@ function createAuth() {
         roles: ["patient"],
         privacyNoticeVersion: PRIVACY_NOTICE_VERSION,
         privacyNoticeAcceptedAt: coreFields.createdAt,
+        departments: [],
+        disabledAt: null,
+        twoFactorEnabled: false,
         id,
       }),
     },
@@ -93,6 +134,8 @@ function createAuth() {
         roles: { type: "string[]", required: false, input: false, defaultValue: () => ["patient"] },
         privacyNoticeVersion: { type: "string", required: false, input: true },
         privacyNoticeAcceptedAt: { type: "date", required: false, input: false },
+        departments: { type: "string[]", required: false, input: false, defaultValue: () => [] },
+        disabledAt: { type: "date", required: false, input: false },
       },
     },
 
@@ -150,8 +193,16 @@ function createAuth() {
       },
       session: {
         create: {
-          after: async (session) => {
-            await audit({ action: "auth.sign_in", actorId: session.userId, targetType: "session", targetId: session.id, ip: session.ipAddress ?? null });
+          // Every new session passes here, whatever the sign-in route.
+          before: async (session) => {
+            const user = await getDb().user.findUnique({ where: { id: session.userId }, select: { roles: true, disabledAt: true } });
+            if (!user || user.disabledAt) {
+              throw new APIError("FORBIDDEN", { code: "ACCOUNT_DISABLED", message: "This account is switched off. Please contact the hospital." });
+            }
+            if (!isStaff(user.roles)) return;
+            // Staff sessions end after one shift at most.
+            const shiftEnd = new Date(Date.now() + STAFF_SESSION_HOURS * HOUR * 1000);
+            if (new Date(session.expiresAt) > shiftEnd) return { data: { ...session, expiresAt: shiftEnd } };
           },
         },
       },
@@ -162,6 +213,14 @@ function createAuth() {
       haveIBeenPwned({
         customPasswordCompromisedMessage: "This password has appeared in a data leak. Please choose a different one.",
       }),
+      // Authenticator app codes. Required for staff (src/server/session.ts), optional for patients.
+      twoFactor({
+        issuer: site.name,
+        backupCodeOptions: { amount: 10 },
+        accountLockout: { enabled: true, maxFailedAttempts: 5, durationSeconds: 15 * 60 },
+      }),
+      // After twoFactor, so it sees whether the second step is still pending.
+      auditSignIns,
       // Must stay last: lets server actions set cookies.
       nextCookies(),
     ],

@@ -1,10 +1,11 @@
-import { inferAdditionalFields } from "better-auth/client/plugins";
+import { inferAdditionalFields, twoFactorClient } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
 import type { Auth } from "@/server/auth";
 
 /** Browser side of sign-in. Talks to /api/auth on the same site. Real mode only. */
 export const authClient = createAuthClient({
-  plugins: [inferAdditionalFields<Auth>()],
+  // The sign-in form handles the second step itself (twoFactorRedirect in the reply).
+  plugins: [inferAdditionalFields<Auth>(), twoFactorClient()],
 });
 
 /** Error codes the forms react to. Everything else gets a general message. */
@@ -15,7 +16,13 @@ export type AuthErrorCode =
   | "PASSWORD_COMPROMISED"
   | "PASSWORD_TOO_SHORT"
   | "INVALID_TOKEN"
-  | "PRIVACY_NOTICE_NOT_ACCEPTED";
+  | "PRIVACY_NOTICE_NOT_ACCEPTED"
+  | "ACCOUNT_DISABLED"
+  | "INVALID_CODE"
+  | "INVALID_BACKUP_CODE"
+  | "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE"
+  | "ACCOUNT_TEMPORARILY_LOCKED"
+  | "INVALID_TWO_FACTOR_COOKIE";
 
 /** A plain message for a failed auth call. Never says whether an email has an account. */
 export function authErrorMessage(error: { status?: number; code?: string; message?: string } | null | undefined) {
@@ -36,6 +43,17 @@ export function authErrorMessage(error: { status?: number; code?: string; messag
       return "This link has expired or was already used. Please ask for a new one.";
     case "PRIVACY_NOTICE_NOT_ACCEPTED":
       return "Please read and accept the privacy notice.";
+    case "ACCOUNT_DISABLED":
+      return "This account is switched off. Please contact the hospital.";
+    case "INVALID_CODE":
+    case "INVALID_BACKUP_CODE":
+      return "That code is not right. Please try again.";
+    case "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE":
+      return "Too many wrong codes. Please sign in again.";
+    case "ACCOUNT_TEMPORARILY_LOCKED":
+      return "Too many wrong codes. Please wait 15 minutes and try again.";
+    case "INVALID_TWO_FACTOR_COOKIE":
+      return "This sign-in took too long. Please sign in again.";
     default:
       return "Something went wrong on our side. Please try again in a moment.";
   }
