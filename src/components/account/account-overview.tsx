@@ -1,11 +1,11 @@
 import Link from "next/link";
-import { CalendarDays, CircleCheck, IdCard, ShieldCheck } from "lucide-react";
+import { CalendarDays, CircleCheck, IdCard, Link2, ShieldCheck } from "lucide-react";
 import { site } from "@/config/site";
 import { PageHeader, Panel } from "@/components/dashboard/page-header";
 import { Button } from "@/components/ui/button";
 
 /** Real-mode home. Grows as booking and records get real backends. */
-export function AccountOverview({ name, welcome }: { name: string; welcome: boolean }) {
+export function AccountOverview({ name, welcome, mrn }: { name: string; welcome: boolean; mrn: string | null }) {
   const first = name.trim().split(/\s+/)[0];
   return (
     <div>
@@ -18,12 +18,27 @@ export function AccountOverview({ name, welcome }: { name: string; welcome: bool
       )}
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <Panel title="Already a patient here?">
-          <IdCard className="size-8 text-primary" aria-hidden />
-          <p className="mt-3 text-sm text-muted-foreground">
-            Soon you can link your hospital records to this account. Reception will check your ID and give you a one-time code.
-          </p>
-        </Panel>
+        {mrn ? (
+          <Panel title="My hospital record">
+            <Link2 className="size-8 text-primary" aria-hidden />
+            <p className="mt-3 text-sm text-muted-foreground">
+              Your account is linked to hospital number <span className="font-mono font-semibold text-foreground">{mrn}</span>.
+            </p>
+            <Button asChild variant="soft" size="sm" className="mt-4">
+              <Link href="/dashboard/link-record">View details</Link>
+            </Button>
+          </Panel>
+        ) : (
+          <Panel title="Already a patient here?">
+            <IdCard className="size-8 text-primary" aria-hidden />
+            <p className="mt-3 text-sm text-muted-foreground">
+              Link your hospital record to this account. Reception checks your ID and gives you a one-time code.
+            </p>
+            <Button asChild variant="soft" size="sm" className="mt-4">
+              <Link href="/dashboard/link-record">I have a code</Link>
+            </Button>
+          </Panel>
+        )}
         <Panel title="Book a visit">
           <CalendarDays className="size-8 text-primary" aria-hidden />
           <p className="mt-3 text-sm text-muted-foreground">Online booking opens soon. Until then, please call us to book.</p>

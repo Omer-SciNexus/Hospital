@@ -139,3 +139,25 @@ export function passwordChanged(name: string): Email {
     }),
   };
 }
+
+export function recordLinked(name: string): Email {
+  return {
+    subject: `Your ${site.name} account is linked to your hospital record`,
+    ...build({
+      name,
+      intro: ["Your online account is now linked to your hospital record, using the code from our reception."],
+      after: [`If you did not do this, call us now on ${site.phone}. Someone else may have your code.`],
+    }),
+  };
+}
+
+export function recordUnlinked(name: string): Email {
+  return {
+    subject: `Your ${site.name} account is no longer linked to a hospital record`,
+    ...build({
+      name,
+      intro: ["Our reception removed the link between your online account and your hospital record."],
+      after: [`To link it again, visit reception with your ID. If you did not expect this, call us on ${site.phone}.`],
+    }),
+  };
+}

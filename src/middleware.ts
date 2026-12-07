@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { LIVE_DASHBOARD_PATHS } from "@/config/account";
+import { isLiveDashboardPath } from "@/config/account";
 import { DEMO_MODE } from "@/config/demo";
 
 /**
@@ -10,7 +10,7 @@ import { DEMO_MODE } from "@/config/demo";
 export function middleware(request: NextRequest) {
   if (DEMO_MODE) return NextResponse.next();
   const path = request.nextUrl.pathname.replace(/\/+$/, "") || "/";
-  if (LIVE_DASHBOARD_PATHS.has(path)) return NextResponse.next();
+  if (isLiveDashboardPath(path)) return NextResponse.next();
   return NextResponse.redirect(new URL("/dashboard", request.url));
 }
 
