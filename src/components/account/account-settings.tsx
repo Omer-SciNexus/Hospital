@@ -15,15 +15,33 @@ import { PasswordStrength } from "@/components/auth/password-strength";
 import { PageHeader, Panel } from "@/components/dashboard/page-header";
 import { Button } from "@/components/ui/button";
 import { FieldError, Input, Label } from "@/components/ui/form-controls";
+import type { ActiveSession, SignInEvent } from "@/server/security/overview";
+import { SessionsPanel, SignInHistoryPanel } from "./security-panels";
 
-export function AccountSettings({ name, email, twoFactorEnabled, staff }: { name: string; email: string; twoFactorEnabled: boolean; staff: boolean }) {
+export function AccountSettings({
+  name,
+  email,
+  twoFactorEnabled,
+  staff,
+  sessions,
+  signIns,
+}: {
+  name: string;
+  email: string;
+  twoFactorEnabled: boolean;
+  staff: boolean;
+  sessions: ActiveSession[];
+  signIns: SignInEvent[];
+}) {
   return (
     <div>
-      <PageHeader eyebrow="Account" title="Account & security" description="Your name, password and two-step login. Changes are saved to your account." />
+      <PageHeader eyebrow="Account" title="Account & security" description="Your name, password, two-step login and where you are signed in." />
       <div className="grid max-w-5xl gap-6 lg:grid-cols-2">
         <ProfilePanel name={name} email={email} />
         <PasswordPanel />
         <TwoFactorPanel enabled={twoFactorEnabled} staff={staff} />
+        <SessionsPanel sessions={sessions} />
+        <SignInHistoryPanel events={signIns} />
       </div>
     </div>
   );

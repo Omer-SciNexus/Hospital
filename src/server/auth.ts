@@ -1,19 +1,23 @@
 import "server-only";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
+import { APIError, createAuthMiddleware, getIP, isAPIError } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import type { BetterAuthPlugin } from "better-auth";
 import { haveIBeenPwned, twoFactor } from "better-auth/plugins";
 import { PRIVACY_NOTICE_VERSION } from "@/config/legal";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/config/password";
 import { isStaff, STAFF_SESSION_HOURS } from "@/config/roles";
+import { DEVICE_COOKIE, DEVICE_COOKIE_DAYS, SIGN_IN_PAUSE_MINUTES } from "@/config/sign-in";
 import { site } from "@/config/site";
+import { describeDevice } from "@/lib/device";
 import { audit } from "./audit";
 import { getDb } from "./db";
-import { accountExists, passwordChanged, resetPassword, verifyEmail } from "./emails";
+import { accountExists, newDeviceSignIn, passwordChanged, resetPassword, signInPaused, verifyEmail } from "./emails";
 import { serverEnv } from "./env";
 import { sendEmail } from "./mail";
+import { checkDevice } from "./security/devices";
+import { clearWrongPasswords, countWrongPassword, signInPausedUntil } from "./security/sign-in-guard";
 
 const HOUR = 60 * 60;
 const DAY = 24 * HOUR;
@@ -36,37 +40,110 @@ const UNUSED_PATHS = [
   "/two-factor/get-totp-uri",
   "/two-factor/send-otp",
   "/two-factor/verify-otp",
+  // Sessions are listed and ended by our own server actions (src/server/security/actions.ts),
+  // which never send session tokens to the browser.
+  "/list-sessions",
+  "/revoke-session",
+  "/revoke-sessions",
+  "/revoke-other-sessions",
 ];
 
 /** Requests that end with a real, fully signed-in session. */
 const SIGN_IN_PATHS = new Set(["/sign-in/email", "/verify-email", "/two-factor/verify-totp", "/two-factor/verify-backup-code"]);
 
+function errorCode(value: unknown) {
+  return isAPIError(value) ? (value.body as { code?: string } | undefined)?.code : undefined;
+}
+
+function emailFrom(body: unknown) {
+  const email = (body as { email?: unknown } | undefined)?.email;
+  return typeof email === "string" && email.length <= 320 ? email.trim().toLowerCase() : null;
+}
+
+function utcTime(date: Date) {
+  return `${new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeStyle: "short", timeZone: "UTC" }).format(date)} UTC`;
+}
+
 /**
- * Writes the audit row for sign-ins. It is a plugin, listed after twoFactor, so it
- * runs after the two-step check: a correct password alone is logged as
- * "second step pending", and only a finished sign-in as "auth.sign_in".
+ * Protects and logs sign-ins. It is a plugin, listed after twoFactor, so it runs
+ * after the two-step check: a correct password alone is logged as "second step
+ * pending", and only a finished sign-in as "auth.sign_in".
+ * - Too many wrong passwords for one email pause sign-in for that email (also for
+ *   emails without an account, so the pause tells nobody who has one).
+ * - A finished sign-in from a browser the person never used sends them an email.
  */
-const auditSignIns = {
-  id: "audit-sign-ins",
-  hooks: {
-    after: [
-      {
-        matcher: (ctx) => SIGN_IN_PATHS.has(ctx.path ?? ""),
-        handler: createAuthMiddleware(async (ctx) => {
-          const session = ctx.context.newSession;
-          if (session) {
-            await audit({ action: "auth.sign_in", actorId: session.user.id, targetType: "session", targetId: session.session.id, details: { via: ctx.path }, ip: session.session.ipAddress ?? null });
-            return;
-          }
-          const returned = ctx.context.returned as { twoFactorRedirect?: boolean } | undefined;
-          if (ctx.path === "/sign-in/email" && returned && !isAPIError(returned) && returned.twoFactorRedirect) {
-            await audit({ action: "auth.sign_in_second_step_pending", details: { via: ctx.path } });
-          }
-        }),
-      },
-    ],
-  },
-} satisfies BetterAuthPlugin;
+function signInProtection(siteUrl: string) {
+  const secure = siteUrl.startsWith("https://");
+  return {
+    id: "sign-in-protection",
+    hooks: {
+      before: [
+        {
+          matcher: (ctx) => ctx.path === "/sign-in/email",
+          handler: createAuthMiddleware(async (ctx) => {
+            const email = emailFrom(ctx.body);
+            if (email && (await signInPausedUntil(email))) {
+              throw new APIError("FORBIDDEN", {
+                code: "SIGN_IN_PAUSED",
+                message: `Too many wrong passwords. Sign-in is paused for ${SIGN_IN_PAUSE_MINUTES} minutes. Reset your password to sign in now.`,
+              });
+            }
+          }),
+        },
+      ],
+      after: [
+        {
+          matcher: (ctx) => SIGN_IN_PATHS.has(ctx.path ?? ""),
+          handler: createAuthMiddleware(async (ctx) => {
+            const source = ctx.request ?? ctx.headers;
+            const ip = source ? getIP(source, ctx.context.options) : null;
+            const email = ctx.path === "/sign-in/email" ? emailFrom(ctx.body) : null;
+            const session = ctx.context.newSession;
+
+            if (session) {
+              if (email) await clearWrongPasswords(email);
+              const device = await checkDevice(session.user.id, ctx.getCookie(DEVICE_COOKIE), session.session.userAgent ?? null);
+              ctx.setCookie(DEVICE_COOKIE, device.cookieValue, { httpOnly: true, sameSite: "lax", secure, path: "/", maxAge: DEVICE_COOKIE_DAYS * DAY });
+              const sessionIp = session.session.ipAddress ?? ip;
+              await audit({
+                action: "auth.sign_in",
+                actorId: session.user.id,
+                targetType: "session",
+                targetId: session.session.id,
+                details: { via: ctx.path, device: device.label, newDevice: device.alert },
+                ip: sessionIp,
+              });
+              if (device.alert) {
+                const alert = newDeviceSignIn(session.user.name, { device: device.label, when: utcTime(new Date()), ip: sessionIp }, `${siteUrl}/dashboard/settings`);
+                void sendEmail(session.user.email, alert).catch(() => {});
+              }
+              return;
+            }
+
+            if (!email) return;
+            const returned = ctx.context.returned as { twoFactorRedirect?: boolean } | undefined;
+            if (returned && !isAPIError(returned) && returned.twoFactorRedirect) {
+              // The password was right; the authenticator code has its own lockout.
+              await clearWrongPasswords(email);
+              await audit({ action: "auth.sign_in_second_step_pending", details: { via: ctx.path } });
+              return;
+            }
+            if (errorCode(returned) !== "INVALID_EMAIL_OR_PASSWORD") return;
+
+            const pausedUntil = await countWrongPassword(email);
+            const user = await getDb().user.findUnique({ where: { email }, select: { id: true, name: true, email: true } });
+            const device = describeDevice(ctx.headers?.get("user-agent"));
+            if (user) await audit({ action: "auth.sign_in_failed", targetType: "user", targetId: user.id, details: { device }, ip });
+            if (pausedUntil) {
+              await audit({ action: "auth.sign_in_paused", targetType: user ? "user" : undefined, targetId: user?.id, details: { minutes: SIGN_IN_PAUSE_MINUTES, device }, ip });
+              if (user) void sendEmail(user.email, signInPaused(user.name, SIGN_IN_PAUSE_MINUTES, `${siteUrl}/forgot-password`)).catch(() => {});
+            }
+          }),
+        },
+      ],
+    },
+  } satisfies BetterAuthPlugin;
+}
 
 function createAuth() {
   const siteUrl = serverEnv.NEXT_PUBLIC_SITE_URL;
@@ -96,6 +173,8 @@ function createAuth() {
         await audit({ action: "auth.password_reset_requested", actorId: user.id, targetType: "user", targetId: user.id });
       },
       onPasswordReset: async ({ user }) => {
+        // Proving the email ends a sign-in pause.
+        await clearWrongPasswords(user.email);
         await audit({ action: "auth.password_reset", actorId: user.id, targetType: "user", targetId: user.id });
         await sendEmail(user.email, passwordChanged(user.name)).catch(() => {});
       },
@@ -220,7 +299,7 @@ function createAuth() {
         accountLockout: { enabled: true, maxFailedAttempts: 5, durationSeconds: 15 * 60 },
       }),
       // After twoFactor, so it sees whether the second step is still pending.
-      auditSignIns,
+      signInProtection(siteUrl),
       // Must stay last: lets server actions set cookies.
       nextCookies(),
     ],
