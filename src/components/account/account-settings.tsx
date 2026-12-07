@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { KeyRound, LoaderCircle, Save } from "lucide-react";
+import { KeyRound, LoaderCircle, Save, ShieldCheck } from "lucide-react";
 import { authClient, authErrorMessage } from "@/lib/auth-client";
 import { FormError, newPasswordField, PASSWORD_HINT } from "@/components/auth/account/shared";
 import { PasswordInput } from "@/components/auth/password-input";
@@ -15,15 +16,41 @@ import { PageHeader, Panel } from "@/components/dashboard/page-header";
 import { Button } from "@/components/ui/button";
 import { FieldError, Input, Label } from "@/components/ui/form-controls";
 
-export function AccountSettings({ name, email }: { name: string; email: string }) {
+export function AccountSettings({ name, email, twoFactorEnabled, staff }: { name: string; email: string; twoFactorEnabled: boolean; staff: boolean }) {
   return (
     <div>
-      <PageHeader eyebrow="Account" title="Account & security" description="Your name and password. Changes are saved to your account." />
+      <PageHeader eyebrow="Account" title="Account & security" description="Your name, password and two-step login. Changes are saved to your account." />
       <div className="grid max-w-5xl gap-6 lg:grid-cols-2">
         <ProfilePanel name={name} email={email} />
         <PasswordPanel />
+        <TwoFactorPanel enabled={twoFactorEnabled} staff={staff} />
       </div>
     </div>
+  );
+}
+
+function TwoFactorPanel({ enabled, staff }: { enabled: boolean; staff: boolean }) {
+  return (
+    <Panel title="Two-step login" description="A code from an app on your phone, after your password.">
+      {enabled ? (
+        <p className="flex items-start gap-2 text-sm">
+          <ShieldCheck className="mt-0.5 size-4 shrink-0 text-green-600" aria-hidden />
+          <span>
+            <strong>On.</strong> {staff ? "Required for staff accounts." : "Your account is well protected."} Lost your phone? Use a backup code, or{" "}
+            {staff ? "ask an admin to reset it." : "call us to reset it."}
+          </span>
+        </p>
+      ) : (
+        <div className="space-y-4">
+          <p className="text-sm text-muted-foreground">Off. Turn it on so nobody can sign in with your password alone.</p>
+          <Button asChild variant="soft">
+            <Link href="/two-factor/setup?next=/dashboard/settings">
+              <ShieldCheck aria-hidden /> Turn on two-step login
+            </Link>
+          </Button>
+        </div>
+      )}
+    </Panel>
   );
 }
 

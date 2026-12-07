@@ -66,12 +66,33 @@ The setup is in `src/server/auth.ts`.
   everywhere else and sends a "your password was changed" email.
 - **Limits:** for example 10 sign-in tries per minute from one address. Counters are in the
   database, so they hold across restarts.
-- **Roles** (`patient`, `doctor`, …) are stored on the account and can never be set from a
-  form. Everyone who signs up is a patient. Staff accounts come in a later step.
-- **Audit trail:** sign-ups, sign-ins, email checks and password changes are written to
-  `audit_events`, with ids only, no personal details.
-- Sign-in endpoints that we do not use (social login, account deletion, email change) are
-  switched off.
+- **Roles** (`patient`, `doctor`, `nurse`, `admin`, `pharmacist`, `billing`, `reception`) are
+  stored on the account and can never be set from a form. Everyone who signs up is a
+  patient. One person can have several roles.
+- **Audit trail:** sign-ups, sign-ins, email checks, password changes and every admin
+  action are written to `audit_events`, with ids only, no personal details.
+- Sign-in endpoints that we do not use (social login, account deletion, email change,
+  turning two-step login off) are switched off.
+
+### Staff accounts
+
+- **Invite only.** An admin invites staff from **Staff accounts** in the dashboard and picks
+  their roles and departments. The emailed link works once, for 7 days. Only a hash of the
+  link's token is stored.
+- **Two-step login is required for staff.** At the first sign-in they set up an authenticator
+  app (QR code) and get 10 one-time backup codes. Every sign-in after that asks for a code.
+  5 wrong codes lock the second step for 15 minutes.
+- **Admins can** change roles and departments, switch an account off (signs it out at once)
+  and reset two-step login for a lost phone. Admins cannot switch off or reset themselves.
+- **Shared computers:** staff are signed out after 10 minutes without activity, and a staff
+  session lasts 12 hours at most.
+- **The first admin** is invited from the command line, because nobody can sign in yet:
+
+  ```bash
+  npm run staff:invite -- --email you@hospital.eu --roles admin
+  ```
+
+  It prints the link and also emails it.
 
 If an email cannot be sent, the person still sees "check your inbox" (so the page reveals
 nothing), and the server logs `Email not sent`. Watch for that line in production.
@@ -89,6 +110,7 @@ nothing), and the server logs `Email not sent`. Watch for that line in productio
 | `npm run db:migrate -- --name <change>` | After editing `prisma/schema.prisma`: make and apply a migration |
 | `npm run db:deploy` | Apply migrations on a server (no new ones are made) |
 | `npm run db:studio` | Browse the database in the browser |
+| `npm run staff:invite -- --email <email> --roles admin` | Invite a staff member from the command line (first admin) |
 
 ## Run the whole app in Docker
 

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -24,7 +24,6 @@ type FormValues = z.infer<typeof schema>;
 
 /** Real sign-in with email and password. */
 export function SignInForm() {
-  const router = useRouter();
   const next = useSearchParams().get("next");
   const [formError, setFormError] = useState("");
   const {
@@ -36,7 +35,7 @@ export function SignInForm() {
 
   async function onSubmit(values: FormValues) {
     setFormError("");
-    const { error } = await authClient.signIn.email({
+    const { data, error } = await authClient.signIn.email({
       email: values.email,
       password: values.password,
       // Off: the session ends when the browser closes. Safer on shared computers.
@@ -48,8 +47,13 @@ export function SignInForm() {
       resetField("password");
       return;
     }
-    router.replace(safeNext(next));
-    router.refresh();
+    // Password was right; the authenticator code comes next.
+    if (data && "twoFactorRedirect" in data && data.twoFactorRedirect) {
+      window.location.assign(`/two-factor?next=${encodeURIComponent(safeNext(next))}`);
+      return;
+    }
+    // A full page load: the server decides the next stop (dashboard, or two-step setup for new staff).
+    window.location.assign(safeNext(next));
   }
 
   return (

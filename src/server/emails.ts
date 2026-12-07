@@ -91,6 +91,44 @@ export function accountExists(name: string, signInUrl: string, resetUrl: string)
   };
 }
 
+export function staffInvite(roles: string, url: string, days: number): Email {
+  return {
+    subject: `You are invited to join ${site.name}`,
+    ...build({
+      name: "",
+      intro: [`You are invited to a ${site.name} staff account (${roles}).`, "Open the link to choose your password."],
+      button: { label: "Create my staff account", url },
+      after: [
+        `The link works for ${days} days and only once.`,
+        "At your first sign-in you will set up an authenticator app, such as Google Authenticator or Microsoft Authenticator.",
+        "If you did not expect this email, you can ignore it.",
+      ],
+    }),
+  };
+}
+
+export function twoFactorWasReset(name: string): Email {
+  return {
+    subject: `Your ${site.name} two-step login was reset`,
+    ...build({
+      name,
+      intro: ["An admin reset your two-step login, and you were signed out everywhere.", "At your next sign-in, you will set up your authenticator app again."],
+      after: [`If you did not ask for this, call us now on ${site.phone}.`],
+    }),
+  };
+}
+
+export function accountDisabled(name: string): Email {
+  return {
+    subject: `Your ${site.name} account was switched off`,
+    ...build({
+      name,
+      intro: ["An admin switched off your account, and you were signed out everywhere."],
+      after: [`If you think this is a mistake, please call us on ${site.phone}.`],
+    }),
+  };
+}
+
 export function passwordChanged(name: string): Email {
   return {
     subject: `Your ${site.name} password was changed`,
