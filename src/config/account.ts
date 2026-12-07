@@ -8,13 +8,29 @@ import { hasRole } from "./roles";
  * person's role on the server; the menu only hides what they cannot use.
  */
 const overview: NavItem = { label: "Overview", href: "/dashboard", icon: "LayoutDashboard" };
-const settings: NavItem = { label: "Account & security", href: "/dashboard/settings", icon: "ShieldCheck" };
+const myRecord: NavItem = { label: "My hospital record", href: "/dashboard/link-record", icon: "FileHeart" };
+const reception: NavItem = { label: "Reception", href: "/dashboard/reception", icon: "ClipboardList" };
 const staffAccounts: NavItem = { label: "Staff accounts", href: "/dashboard/staff", icon: "IdCard" };
+const settings: NavItem = { label: "Account & security", href: "/dashboard/settings", icon: "ShieldCheck" };
 
-const ALL_LIVE: NavItem[] = [overview, staffAccounts, settings];
+const ALL_LIVE: NavItem[] = [overview, myRecord, reception, staffAccounts, settings];
 
-export const LIVE_DASHBOARD_PATHS = new Set(ALL_LIVE.map((item) => item.href));
+/** Live screens that have pages below them, for example /dashboard/reception/<record>. */
+const LIVE_SECTIONS = [reception.href];
+
+const LIVE_DASHBOARD_PATHS = new Set(ALL_LIVE.map((item) => item.href));
+
+/** True when a dashboard path (without a trailing slash) works in real mode. */
+export function isLiveDashboardPath(path: string) {
+  return LIVE_DASHBOARD_PATHS.has(path) || LIVE_SECTIONS.some((section) => path.startsWith(`${section}/`));
+}
 
 export function accountNavFor(roles: readonly string[]): NavItem[] {
-  return [overview, ...(hasRole(roles, "admin") ? [staffAccounts] : []), settings];
+  return [
+    overview,
+    ...(hasRole(roles, "patient") ? [myRecord] : []),
+    ...(hasRole(roles, "reception") ? [reception] : []),
+    ...(hasRole(roles, "admin") ? [staffAccounts] : []),
+    settings,
+  ];
 }

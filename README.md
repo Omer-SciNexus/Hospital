@@ -15,7 +15,7 @@ so rebuild after you change it.
 | | Demo mode (`true`, default) | Real mode (`false`) |
 |---|---|---|
 | Sign-in | Any email works, or pick a role | Real patient accounts (see below) |
-| Dashboards | All screens, made-up data | Overview and Account & security; more as each part is ready |
+| Dashboards | All screens, made-up data | Overview, Account & security, My hospital record, Reception, Staff accounts; more as each part is ready |
 | Data | Saved only in the visitor's browser | Saved in PostgreSQL |
 | Database and email | Optional | Required |
 
@@ -93,6 +93,33 @@ The setup is in `src/server/auth.ts`.
   ```
 
   It prints the link and also emails it.
+
+### Linking a patient's online account to their hospital record
+
+A new online account is not linked to any hospital record. A person must prove at reception who
+they are, so nobody can see someone else's records by typing their name and birth date.
+
+1. **Reception** (`reception` role, **Reception** in the dashboard) finds the patient's record by
+   hospital number, or by family name + birth date, or registers a new patient. A second record
+   with the same name and birth date is refused.
+2. Reception checks a photo ID and makes a **one-time code** (for example `7KQ2M-X9PDA`), printed
+   on a slip with a QR code. Only the type of ID is saved, never the document number.
+3. The **patient** signs in, opens **My hospital record**, and types the code and their birth date.
+
+Rules:
+
+- A code works **once, for 72 hours**. A new code for the same record stops the old one.
+- Only a keyed hash of the code is stored (HMAC with `BETTER_AUTH_SECRET`), so a copy of the
+  database does not reveal codes.
+- A wrong code and a wrong birth date get the same answer. **5 wrong birth dates** stop the code.
+  **5 wrong tries in 24 hours** block linking for that account for the day.
+- Staff cannot use a code they made themselves.
+- One account per record, one record per account. Family members and carers come later, in a
+  separate table.
+- The patient gets an email when their record is linked or unlinked. Reception can remove a wrong
+  link, with a reason.
+- Every search, record view, code, link, unlink and failed try is in the audit trail. Searches
+  keep only the kind of search and the number of results, not the names typed.
 
 If an email cannot be sent, the person still sees "check your inbox" (so the page reveals
 nothing), and the server logs `Email not sent`. Watch for that line in production.

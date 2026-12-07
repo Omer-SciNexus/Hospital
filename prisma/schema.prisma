@@ -39,6 +39,8 @@ model User {
   sessions  Session[]
   accounts  Account[]
   twoFactor TwoFactor[]
+  /// The hospital record of this person, once linked with a code from reception.
+  patient   Patient?
 
   @@map("users")
 }
@@ -76,6 +78,55 @@ model StaffInvite {
 
   @@index([email])
   @@map("staff_invites")
+}
+
+// ---------------------------------------------------------------------------
+// Patients
+// ---------------------------------------------------------------------------
+
+/// A hospital patient record. It exists whether or not the person has an online account.
+model Patient {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  /// Hospital number (medical record number), printed on letters and wristbands.
+  mrn         String    @unique
+  givenName   String
+  familyName  String
+  birthDate   DateTime  @db.Date
+  /// The person's own online account. One account per record and one record per account.
+  /// Family members and carers will get access through a separate table later.
+  userId      String?   @unique
+  user        User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  linkedAt    DateTime? @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  /// Staff member who registered the record. Null for imported records.
+  createdById String?
+
+  linkCodes PatientLinkCode[]
+
+  @@index([familyName, birthDate])
+  @@map("patients")
+}
+
+/// One-time code that reception gives a patient after checking their ID. The patient types it
+/// in the portal to link their account to their record. Only a keyed hash of the code is stored.
+model PatientLinkCode {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  patientId      String    @db.Uuid
+  patient        Patient   @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  codeHash       String    @unique
+  expiresAt      DateTime  @db.Timestamptz(3)
+  /// Type of ID document reception checked (passport, national_id, ...). The document number is not stored.
+  idDocument     String
+  createdById    String
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  /// Wrong birth dates typed with this code. At 5 the code stops working.
+  failedAttempts Int       @default(0)
+  usedAt         DateTime? @db.Timestamptz(3)
+  usedById       String?
+  revokedAt      DateTime? @db.Timestamptz(3)
+
+  @@index([patientId])
+  @@map("patient_link_codes")
 }
 
 model Session {
