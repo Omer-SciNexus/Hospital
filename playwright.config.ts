@@ -18,7 +18,9 @@ export default defineConfig({
   workers: 1,
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
-  retries: 0,
+  // On GitHub's slower machines a click right after a page load sometimes never finishes its
+  // navigation (seen twice, never locally). One retry there; the report marks such tests "flaky".
+  retries: process.env.CI ? 1 : 0,
   timeout: 4 * 60_000,
   expect: { timeout: 30_000 },
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }], ["github"]] : [["list"], ["html", { open: "never" }]],
