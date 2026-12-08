@@ -15,6 +15,7 @@ export type AuthErrorCode =
   | "INVALID_PASSWORD"
   | "EMAIL_NOT_VERIFIED"
   | "PASSWORD_COMPROMISED"
+  | "PASSWORD_CHECK_UNAVAILABLE"
   | "PASSWORD_TOO_SHORT"
   | "INVALID_TOKEN"
   | "PRIVACY_NOTICE_NOT_ACCEPTED"
@@ -40,6 +41,8 @@ export function authErrorMessage(error: { status?: number; code?: string; messag
       return "Please confirm your email first. We just sent you a new link.";
     case "PASSWORD_COMPROMISED":
       return "This password has appeared in a data leak. Please choose a different one.";
+    case "PASSWORD_CHECK_UNAVAILABLE":
+      return "We could not check your password just now. Please try again in a minute.";
     case "PASSWORD_TOO_SHORT":
       return "This password is too short.";
     case "INVALID_TOKEN":

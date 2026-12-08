@@ -2,6 +2,7 @@
 #
 #   docker compose up -d                 database + mail catcher
 #   docker compose --profile app up -d   also build and run the app itself
+#   docker compose --profile tools run --rm tasks npm run staff:invite -- …   one-off jobs
 #
 # Host ports can be changed in .env (POSTGRES_PORT, MAIL_UI_PORT, MAIL_SMTP_PORT, APP_PORT).
 
@@ -73,6 +74,28 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+
+  # One-off jobs with the same settings as the app, for example the first admin:
+  #   docker compose --profile tools run --rm tasks npm run staff:invite -- --email anna@hospital.eu --roles admin
+  tasks:
+    profiles: ["tools"]
+    build:
+      context: .
+      target: tasks
+    environment:
+      NEXT_PUBLIC_DEMO_MODE: "false"
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-aurelia}:${POSTGRES_PASSWORD:-aurelia}@db:5432/${POSTGRES_DB:-aurelia}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
+      SMTP_HOST: ${DOCKER_SMTP_HOST:-mail}
+      SMTP_PORT: ${DOCKER_SMTP_PORT:-1025}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_SECURE: ${SMTP_SECURE:-}
+      MAIL_FROM: ${MAIL_FROM:-Aurelia Hospital <no-reply@aurelia.local>}
+    depends_on:
+      db:
+        condition: service_healthy
 
 volumes:
   db-data:

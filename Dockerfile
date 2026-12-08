@@ -1,5 +1,6 @@
 # Production image. Used by `docker compose --profile app up`.
-# Stages: deps → builder → runner (the app) and migrate (runs `prisma migrate deploy`).
+# Stages: deps → builder → runner (the app), migrate (runs `prisma migrate deploy`)
+# and tasks (the npm scripts for operators, such as staff:invite).
 
 FROM node:22-alpine AS base
 RUN apk add --no-cache libc6-compat
@@ -11,10 +12,22 @@ COPY package.json package-lock.json ./
 COPY prisma ./prisma
 COPY prisma.config.ts ./
 # The config needs a URL to load; generate does not connect to it.
-RUN DATABASE_URL=postgresql://build:build@localhost:5432/build npm ci
+# The npm cache stays between builds, so a rebuild downloads only what changed.
+RUN --mount=type=cache,target=/root/.npm \
+    DATABASE_URL=postgresql://build:build@localhost:5432/build npm ci --fetch-retries=5
+# npm skips optional packages without a word when their download fails (bad network).
+# Stop here with a clear message rather than with a strange compiler error later.
+RUN node -e "require('@next/swc-linux-' + process.arch + '-musl'); require('sharp')" \
+    || (echo "Native packages are missing (network problem during npm ci?). Build again." && exit 1)
 
 FROM deps AS migrate
 CMD ["npx", "prisma", "migrate", "deploy"]
+
+# For one-off jobs: invite the first admin, run the clean-up from a scheduler.
+#   docker compose --profile tools run --rm tasks npm run staff:invite -- --email … --roles admin
+FROM deps AS tasks
+COPY . .
+CMD ["npm", "run", "data:housekeeping"]
 
 FROM deps AS builder
 # NEXT_PUBLIC_* values are baked into the build, so they are build arguments.
@@ -43,4 +56,6 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 USER nextjs
 EXPOSE 3000
+# Healthy = the server answers and, in real mode, reaches the database.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3   CMD ["node", "-e", "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 CMD ["node", "server.js"]
