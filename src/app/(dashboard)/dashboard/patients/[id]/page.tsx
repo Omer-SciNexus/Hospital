@@ -9,6 +9,7 @@ import { DEMO_MODE } from "@/config/demo";
 import { departmentsBySlug } from "@/config/departments";
 import { getClinicalPatient } from "@/data/clinical";
 import { audit } from "@/server/audit";
+import { contactValues } from "@/server/privacy/profile";
 import { getDb } from "@/server/db";
 import { getPatientAccess } from "@/server/patients/access";
 import { requireAnyRole } from "@/server/session";
@@ -47,13 +48,14 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     return <BreakGlass patient={shown} />;
   }
 
-  const [departments, careTeam] = await Promise.all([
+  const [departments, careTeam, contact] = await Promise.all([
     db.departmentCare.findMany({ where: { patientId: patient.id, endedAt: null }, select: { department: true, startedAt: true }, orderBy: { startedAt: "asc" } }),
     db.careTeamMember.findMany({
       where: { patientId: patient.id, endedAt: null },
       select: { role: true, addedAt: true, userId: true, user: { select: { name: true } } },
       orderBy: { addedAt: "asc" },
     }),
+    db.patient.findUnique({ where: { id: patient.id }, select: { userId: true, user: { select: { contactDetails: true } } } }),
   ]);
   await audit({
     action: "patient.record_viewed",
@@ -61,7 +63,12 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     actorRole: role,
     targetType: "patient",
     targetId: patient.id,
-    details: { basis: access.basis, ...(access.basis === "emergency" ? { accessId: access.accessId } : {}) },
+    details: {
+      basis: access.basis,
+      // Shown to the patient in "Who opened my record" (role + department, never the name).
+      departments: (access.basis === "department" ? access.departments : viewer.departments).join(","),
+      ...(access.basis === "emergency" ? { accessId: access.accessId } : {}),
+    },
   });
 
   return (
@@ -70,6 +77,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       basis={access.basis}
       emergencyUntil={access.basis === "emergency" ? access.expiresAt.toISOString() : null}
       departments={departments.map((d) => ({ name: departmentsBySlug[d.department]?.name ?? d.department, since: d.startedAt.toISOString() }))}
+      contact={contactValues(contact?.user?.contactDetails)}
+      linked={!!contact?.userId}
       careTeam={careTeam.map((m) => ({ name: m.user.name, role: m.role, since: m.addedAt.toISOString(), isMe: m.userId === user.id }))}
     />
   );

@@ -164,6 +164,34 @@ Without one of these, the record does not open. The attempt is logged.
   doctor or nurse role cannot either.
 - Browser tab titles never show a patient's name.
 
+### Patient profile and privacy (GDPR)
+
+- **My profile** (patients): phone, home address, preferred language and an emergency contact.
+  An address and an emergency contact must be complete. Reception and the doctors and nurses who
+  can open the record see these details on the record. The audit log says which parts changed
+  (`phone`, `address`, …), never the values.
+- **Change email** (Account & security, patients only): the current address must confirm first,
+  then the new one. Afterwards the old address gets a "your email was changed" email. Staff emails
+  are changed by an admin. Asking for an address that already has an account looks the same as
+  any other request.
+- **Privacy & my data** (everyone):
+  - **Who opened my record** (patients with a linked record): each view in the last 12 months
+    with the role, department and reason, never the staff member's name. Views by the same person
+    for the same reason within an hour show as one line. Emergency access is marked.
+  - **Download my data**: one JSON file (`/api/account/export`) with the account, contact
+    details, hospital record details, who opened the record, sign-ins and devices. Staff work
+    on patient records is not part of it. The download is logged.
+  - **Delete my account** (patients only): needs the password. The account is closed at once
+    (signed out everywhere) and deleted for good after **7 days**. Signing in before then cancels
+    it. Then the login, contact details, devices and sign-in data are deleted, and the hospital
+    record is unlinked but kept, as the law requires. Audit rows stay; they hold ids only.
+- **Housekeeping** runs every hour inside the server (`src/instrumentation.ts`) and finishes due
+  deletions and removes expired sessions and links. With several servers, or for a fixed time,
+  run `npm run data:housekeeping` from a scheduler as well; it is safe to run twice.
+
+Still open (needs the lawyer / DPO): how long audit rows and the IP addresses in them are kept,
+and the final privacy notice text.
+
 If an email cannot be sent, the person still sees "check your inbox" (so the page reveals
 nothing), and the server logs `Email not sent`. Watch for that line in production.
 
@@ -181,6 +209,7 @@ nothing), and the server logs `Email not sent`. Watch for that line in productio
 | `npm run db:deploy` | Apply migrations on a server (no new ones are made) |
 | `npm run db:studio` | Browse the database in the browser |
 | `npm run staff:invite -- --email <email> --roles admin` | Invite a staff member from the command line (first admin) |
+| `npm run data:housekeeping` | Run the clean-up once (account deletions that are due, expired sessions). The server also runs it every hour |
 
 ## Run the whole app in Docker
 

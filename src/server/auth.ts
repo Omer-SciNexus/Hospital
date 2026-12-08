@@ -1,7 +1,7 @@
 import "server-only";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-import { APIError, createAuthMiddleware, getIP, isAPIError } from "better-auth/api";
+import { APIError, createAuthMiddleware, getIP, getSessionFromCtx, isAPIError } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import type { BetterAuthPlugin } from "better-auth";
 import { haveIBeenPwned, twoFactor } from "better-auth/plugins";
@@ -13,9 +13,11 @@ import { site } from "@/config/site";
 import { describeDevice } from "@/lib/device";
 import { audit } from "./audit";
 import { getDb } from "./db";
-import { accountExists, newDeviceSignIn, passwordChanged, resetPassword, signInPaused, verifyEmail } from "./emails";
+import { verifyJWT } from "better-auth/crypto";
+import { accountExists, confirmEmailChange, emailChanged, newDeviceSignIn, passwordChanged, resetPassword, signInPaused, verifyEmail, verifyNewEmail } from "./emails";
 import { serverEnv } from "./env";
 import { sendEmail } from "./mail";
+import { cancelDeletionOnSignIn } from "./privacy/deletion";
 import { checkDevice } from "./security/devices";
 import { clearWrongPasswords, countWrongPassword, signInPausedUntil } from "./security/sign-in-guard";
 
@@ -30,8 +32,7 @@ const UNUSED_PATHS = [
   "/get-access-token",
   "/refresh-token",
   "/account-info",
-  // Come back with their own safety steps later (step 3).
-  "/change-email",
+  // Accounts are deleted after a waiting time by our own code (src/server/privacy/deletion.ts).
   "/delete-user",
   "/delete-user/callback",
   // Two-step login: only the authenticator app. Staff may not turn it off; a lost
@@ -58,6 +59,19 @@ function errorCode(value: unknown) {
 function emailFrom(body: unknown) {
   const email = (body as { email?: unknown } | undefined)?.email;
   return typeof email === "string" && email.length <= 320 ? email.trim().toLowerCase() : null;
+}
+
+/** Where an email link lands after it is used. Email links are built by Better Auth; we only change the landing page. */
+function landingPage(url: string, path: string) {
+  const link = new URL(url);
+  link.searchParams.set("callbackURL", path);
+  return link.toString();
+}
+
+/** What an email-check link is for. Better Auth signs these links (JWT) with our secret. */
+async function emailLinkPurpose(token: string, secret: string) {
+  const payload = await verifyJWT<{ email?: string; updateTo?: string; requestType?: string; userId?: string; iat?: number }>(token, secret);
+  return payload ?? null;
 }
 
 function utcTime(date: Date) {
@@ -102,6 +116,8 @@ function signInProtection(siteUrl: string) {
 
             if (session) {
               if (email) await clearWrongPasswords(email);
+              // Signing in during the waiting time keeps the account.
+              await cancelDeletionOnSignIn(session.user.id);
               const device = await checkDevice(session.user.id, ctx.getCookie(DEVICE_COOKIE), session.session.userAgent ?? null);
               ctx.setCookie(DEVICE_COOKIE, device.cookieValue, { httpOnly: true, sameSite: "lax", secure, path: "/", maxAge: DEVICE_COOKIE_DAYS * DAY });
               const sessionIp = session.session.ipAddress ?? ip;
@@ -143,6 +159,24 @@ function signInProtection(siteUrl: string) {
       ],
     },
   } satisfies BetterAuthPlugin;
+}
+
+/**
+ * After the new address confirms an email change: tells the old address and logs it.
+ * Checked against the database, so a used or failed link does nothing.
+ */
+async function afterEmailChange(token: unknown) {
+  if (typeof token !== "string" || !serverEnv.BETTER_AUTH_SECRET) return;
+  const purpose = await emailLinkPurpose(token, serverEnv.BETTER_AUTH_SECRET);
+  if (purpose?.requestType !== "change-email-verification" || !purpose.userId || !purpose.email || !purpose.updateTo) return;
+  const user = await getDb().user.findUnique({ where: { id: purpose.userId }, select: { id: true, name: true, email: true } });
+  if (!user || user.email !== purpose.updateTo.toLowerCase()) return;
+  // The same link can be opened twice; act only once per link (the change is logged after the link was made).
+  const issuedAt = new Date((purpose.iat ?? 0) * 1000);
+  if (await getDb().auditEvent.count({ where: { action: "auth.email_changed", targetId: user.id, at: { gte: issuedAt } } })) return;
+  await audit({ action: "auth.email_changed", actorId: user.id, targetType: "user", targetId: user.id });
+  await clearWrongPasswords(purpose.email);
+  await sendEmail(purpose.email, emailChanged(user.name, user.email)).catch(() => {});
 }
 
 function createAuth() {
@@ -200,7 +234,13 @@ function createAuth() {
       sendOnSignIn: true,
       autoSignInAfterVerification: true,
       expiresIn: DAY,
-      sendVerificationEmail: async ({ user, url }) => {
+      sendVerificationEmail: async ({ user, url, token }) => {
+        // Step 2 of an email change goes to the new address and needs its own words.
+        const purpose = await emailLinkPurpose(token, serverEnv.BETTER_AUTH_SECRET!);
+        if (purpose?.requestType === "change-email-verification") {
+          await sendEmail(user.email, verifyNewEmail(user.name, landingPage(url, "/email-change?step=done")));
+          return;
+        }
         await sendEmail(user.email, verifyEmail(user.name, url));
       },
       afterEmailVerification: async (user) => {
@@ -209,6 +249,15 @@ function createAuth() {
     },
 
     user: {
+      // Two links: first the current address confirms, then the new one. A stolen session
+      // alone cannot move the account. Staff emails are managed by an admin (hooks.before).
+      changeEmail: {
+        enabled: true,
+        sendChangeEmailConfirmation: async ({ user, newEmail, url }) => {
+          await sendEmail(user.email, confirmEmailChange(user.name, newEmail, landingPage(url, "/email-change?step=check-new")));
+          await audit({ action: "auth.email_change_requested", actorId: user.id, targetType: "user", targetId: user.id });
+        },
+      },
       additionalFields: {
         roles: { type: "string[]", required: false, input: false, defaultValue: () => ["patient"] },
         privacyNoticeVersion: { type: "string", required: false, input: true },
@@ -235,12 +284,20 @@ function createAuth() {
         "/send-verification-email": { window: 60, max: 3 },
         "/reset-password": { window: 60, max: 5 },
         "/change-password": { window: 60, max: 5 },
+        "/change-email": { window: 60, max: 3 },
       },
     },
 
     hooks: {
       // Runs before the email lookup, so a missing consent fails the same way for every email.
       before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === "/change-email") {
+          // The session is not loaded yet at this point; read it here.
+          const session = await getSessionFromCtx(ctx);
+          if (session && isStaff(session.user.roles as string[] | undefined)) {
+            throw new APIError("FORBIDDEN", { code: "STAFF_EMAIL_MANAGED", message: "Staff emails are changed by an admin." });
+          }
+        }
         if (ctx.path !== "/sign-up/email") return;
         if (ctx.body?.privacyNoticeVersion !== PRIVACY_NOTICE_VERSION) {
           throw new APIError("BAD_REQUEST", { code: "PRIVACY_NOTICE_NOT_ACCEPTED", message: "Please read and accept the privacy notice." });
@@ -248,6 +305,10 @@ function createAuth() {
       }),
       // A changed password gets the same alert email as a reset one.
       after: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === "/verify-email") {
+          await afterEmailChange(ctx.query?.token);
+          return;
+        }
         if (ctx.path !== "/change-password") return;
         const returned = ctx.context.returned;
         const user = ctx.context.session?.user;

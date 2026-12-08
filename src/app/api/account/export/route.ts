@@ -1,0 +1,98 @@
+import { DEMO_MODE } from "@/config/demo";
+import { site } from "@/config/site";
+import { describeDevice } from "@/lib/device";
+import { audit } from "@/server/audit";
+import { getDb } from "@/server/db";
+import { getContactDetails, listRecordAccess } from "@/server/privacy/profile";
+import { getSession } from "@/server/session";
+
+export const dynamic = "force-dynamic";
+
+/** Only the person's own account activity. Staff work on patient records is not theirs to download here. */
+const OWN_ACTIVITY = ["auth.", "account.", "profile."];
+
+/**
+ * "Download my data" (GDPR articles 15 and 20): everything the online account holds
+ * about the signed-in person, as a JSON file. Logged, like any other access.
+ */
+export async function GET() {
+  if (DEMO_MODE) return new Response("Not found", { status: 404 });
+  const session = await getSession();
+  if (!session) return new Response("Please sign in", { status: 401 });
+  const userId = session.user.id;
+  const db = getDb();
+
+  const [user, contact, patient, sessions, devices, activity] = await Promise.all([
+    db.user.findUnique({
+      where: { id: userId },
+      select: {
+        name: true,
+        email: true,
+        emailVerified: true,
+        createdAt: true,
+        roles: true,
+        departments: true,
+        privacyNoticeVersion: true,
+        privacyNoticeAcceptedAt: true,
+        twoFactorEnabled: true,
+      },
+    }),
+    getContactDetails(userId),
+    db.patient.findUnique({
+      where: { userId },
+      select: {
+        id: true,
+        mrn: true,
+        givenName: true,
+        familyName: true,
+        birthDate: true,
+        linkedAt: true,
+        departmentCare: { select: { department: true, startedAt: true, endedAt: true }, orderBy: { startedAt: "asc" } },
+      },
+    }),
+    db.session.findMany({ where: { userId }, select: { createdAt: true, expiresAt: true, ipAddress: true, userAgent: true }, orderBy: { createdAt: "desc" } }),
+    db.knownDevice.findMany({ where: { userId }, select: { label: true, firstSeenAt: true, lastSeenAt: true }, orderBy: { lastSeenAt: "desc" } }),
+    db.auditEvent.findMany({
+      where: {
+        OR: OWN_ACTIVITY.flatMap((prefix) => [
+          { actorId: userId, action: { startsWith: prefix } },
+          { targetType: "user", targetId: userId, action: { startsWith: prefix } },
+        ]),
+      },
+      select: { at: true, action: true, ip: true, details: true },
+      orderBy: { at: "desc" },
+      take: 5000,
+    }),
+  ]);
+  if (!user) return new Response("Please sign in", { status: 401 });
+
+  const now = new Date();
+  const data = {
+    about: `Your data from your ${site.name} online account, made on ${now.toISOString()}. Your full medical record (visit notes, results, letters) is kept by the hospital; ask our data protection officer at ${site.email} for a copy.`,
+    account: user,
+    contactDetails: Object.values(contact).some(Boolean) ? contact : null,
+    hospitalRecord: patient
+      ? {
+          hospitalNumber: patient.mrn,
+          givenName: patient.givenName,
+          familyName: patient.familyName,
+          birthDate: patient.birthDate.toISOString().slice(0, 10),
+          linkedToThisAccountAt: patient.linkedAt,
+          departmentCare: patient.departmentCare,
+        }
+      : null,
+    whoOpenedMyRecord: patient ? await listRecordAccess(patient.id) : [],
+    signedIn: sessions.map((s) => ({ device: describeDevice(s.userAgent), ipAddress: s.ipAddress, signedInAt: s.createdAt, endsAt: s.expiresAt })),
+    knownBrowsers: devices.map((d) => ({ device: d.label, firstUsed: d.firstSeenAt, lastUsed: d.lastSeenAt })),
+    accountActivity: activity,
+  };
+
+  await audit({ action: "account.data_exported", actorId: userId, targetType: "user", targetId: userId });
+  return new Response(JSON.stringify(data, null, 2), {
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Content-Disposition": `attachment; filename="my-data-${now.toISOString().slice(0, 10)}.json"`,
+      "Cache-Control": "no-store",
+    },
+  });
+}

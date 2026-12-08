@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { accountExists, newDeviceSignIn, passwordChanged, resetPassword, signInPaused, verifyEmail } from "./emails";
+import {
+  accountDeleted,
+  accountExists,
+  confirmEmailChange,
+  deletionCancelled,
+  deletionScheduled,
+  emailChanged,
+  newDeviceSignIn,
+  passwordChanged,
+  resetPassword,
+  signInPaused,
+  verifyEmail,
+  verifyNewEmail,
+} from "./emails";
 
 describe("account emails", () => {
   it("puts the link in both versions", () => {
@@ -18,7 +31,14 @@ describe("account emails", () => {
   });
 
   it("has a subject and no empty greeting", () => {
-    for (const email of [verifyEmail("", "u"), resetPassword(" ", "u"), accountExists("A", "s", "r"), passwordChanged("A"), signInPaused("A", 15, "r"), newDeviceSignIn("A", { device: "d", when: "w", ip: null }, "s")]) {
+    for (const email of [verifyEmail("", "u"), resetPassword(" ", "u"), accountExists("A", "s", "r"), passwordChanged("A"), signInPaused("A", 15, "r"), newDeviceSignIn("A", { device: "d", when: "w", ip: null }, "s"),
+      confirmEmailChange("A", "n@x.eu", "u"),
+      verifyNewEmail("A", "u"),
+      emailChanged("A", "n@x.eu"),
+      deletionScheduled("A", "14 December 2026", "s"),
+      deletionCancelled("A"),
+      accountDeleted("A"),
+    ]) {
       expect(email.subject.length).toBeGreaterThan(5);
       expect(email.text).not.toMatch(/^Hello ,/);
     }
