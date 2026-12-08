@@ -1,7 +1,6 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
-import { isPasswordCompromised } from "better-auth/plugins";
 import { z } from "zod";
 import { departmentsBySlug } from "@/config/departments";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/config/password";
@@ -11,6 +10,7 @@ import { getDb } from "../db";
 import { staffInvite } from "../emails";
 import { serverEnv } from "../env";
 import { sendEmail } from "../mail";
+import { isPasswordLeaked } from "../security/leaked-passwords";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -61,7 +61,7 @@ export async function findOpenInvite(token: string) {
 
 export type AcceptResult =
   | { ok: true; created: boolean }
-  | { ok: false; error: "INVALID_INVITE" | "SIGN_IN_FIRST" | "WRONG_ACCOUNT" | "PASSWORD_COMPROMISED" | "PASSWORD_INVALID" | "FAILED" };
+  | { ok: false; error: "INVALID_INVITE" | "SIGN_IN_FIRST" | "WRONG_ACCOUNT" | "PASSWORD_COMPROMISED" | "PASSWORD_CHECK_UNAVAILABLE" | "PASSWORD_INVALID" | "FAILED" };
 
 /** Claims the invite so that one link can only ever be used once. */
 async function claim(inviteId: string) {
@@ -107,9 +107,9 @@ export async function acceptStaffInvite(input: { token: string; name?: string; p
 
   // Same rules as sign-up: leaked passwords are refused, same hash format (scrypt).
   try {
-    if (await isPasswordCompromised(password)) return { ok: false, error: "PASSWORD_COMPROMISED" };
+    if (await isPasswordLeaked(password)) return { ok: false, error: "PASSWORD_COMPROMISED" };
   } catch {
-    return { ok: false, error: "FAILED" };
+    return { ok: false, error: "PASSWORD_CHECK_UNAVAILABLE" };
   }
   const hash = await hashPassword(password);
 
