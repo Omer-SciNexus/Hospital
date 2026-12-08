@@ -16,12 +16,17 @@ const reception: NavItem = { label: "Reception", href: "/dashboard/reception", i
 const patients: NavItem = { label: "Patients", href: "/dashboard/patients", icon: "Users" };
 const accessReview: NavItem = { label: "Access review", href: "/dashboard/access-review", icon: "FileSearch" };
 const staffAccounts: NavItem = { label: "Staff accounts", href: "/dashboard/staff", icon: "IdCard" };
+const appointments: NavItem = { label: "My appointments", href: "/dashboard/appointments", icon: "CalendarDays" };
+const schedule: NavItem = { label: "My schedule", href: "/dashboard/schedule", icon: "CalendarClock" };
+const doctorProfile: NavItem = { label: "My public profile", href: "/dashboard/doctor-profile", icon: "Stethoscope" };
+const visits: NavItem = { label: "Visits", href: "/dashboard/visits", icon: "CalendarCheck" };
+const doctorsAdmin: NavItem = { label: "Doctors", href: "/dashboard/doctors", icon: "Stethoscope" };
 const settings: NavItem = { label: "Account & security", href: "/dashboard/settings", icon: "ShieldCheck" };
 
-const ALL_LIVE: NavItem[] = [overview, myRecord, profile, patients, reception, staffAccounts, accessReview, settings, privacy];
+const ALL_LIVE: NavItem[] = [overview, appointments, myRecord, profile, schedule, doctorProfile, patients, visits, reception, staffAccounts, doctorsAdmin, accessReview, settings, privacy];
 
 /** Live screens that have pages below them, for example /dashboard/reception/<record>. */
-const LIVE_SECTIONS = [reception.href, patients.href];
+const LIVE_SECTIONS = [reception.href, patients.href, doctorsAdmin.href];
 
 const LIVE_DASHBOARD_PATHS = new Set(ALL_LIVE.map((item) => item.href));
 
@@ -33,10 +38,11 @@ export function isLiveDashboardPath(path: string) {
 export function accountNavFor(roles: readonly string[]): NavItem[] {
   return [
     overview,
-    ...(hasRole(roles, "patient") ? [myRecord, profile] : []),
+    ...(hasRole(roles, "patient") ? [appointments, myRecord, profile] : []),
+    ...(hasRole(roles, "doctor") ? [schedule, doctorProfile] : []),
     ...(clinicalRoleOf(roles) ? [patients] : []),
-    ...(hasRole(roles, "reception") ? [reception] : []),
-    ...(hasRole(roles, "admin") ? [staffAccounts, accessReview] : []),
+    ...(hasRole(roles, "reception") ? [visits, reception] : []),
+    ...(hasRole(roles, "admin") ? [staffAccounts, doctorsAdmin, accessReview] : []),
     settings,
     privacy,
   ];

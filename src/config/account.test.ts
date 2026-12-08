@@ -12,10 +12,16 @@ describe("isLiveDashboardPath", () => {
     expect(isLiveDashboardPath("/dashboard/access-review")).toBe(true);
     expect(isLiveDashboardPath("/dashboard/profile")).toBe(true);
     expect(isLiveDashboardPath("/dashboard/privacy")).toBe(true);
+    expect(isLiveDashboardPath("/dashboard/appointments")).toBe(true);
+    expect(isLiveDashboardPath("/dashboard/schedule")).toBe(true);
+    expect(isLiveDashboardPath("/dashboard/doctor-profile")).toBe(true);
+    expect(isLiveDashboardPath("/dashboard/visits")).toBe(true);
+    expect(isLiveDashboardPath("/dashboard/doctors/abc")).toBe(true);
   });
 
   it("keeps demo-only screens closed", () => {
-    expect(isLiveDashboardPath("/dashboard/appointments")).toBe(false);
+    expect(isLiveDashboardPath("/dashboard/analytics")).toBe(false);
+    expect(isLiveDashboardPath("/dashboard/appointments/x")).toBe(false);
     expect(isLiveDashboardPath("/dashboard/receptionist")).toBe(false);
     expect(isLiveDashboardPath("/dashboard/staff/x")).toBe(false);
   });
@@ -25,12 +31,13 @@ describe("accountNavFor", () => {
   const hrefs = (roles: string[]) => accountNavFor(roles).map((item) => item.href);
 
   it("shows each role only its own screens", () => {
-    expect(hrefs(["patient"])).toEqual(["/dashboard", "/dashboard/link-record", "/dashboard/profile", "/dashboard/settings", "/dashboard/privacy"]);
-    expect(hrefs(["reception"])).toEqual(["/dashboard", "/dashboard/reception", "/dashboard/settings", "/dashboard/privacy"]);
-    expect(hrefs(["admin"])).toEqual(["/dashboard", "/dashboard/staff", "/dashboard/access-review", "/dashboard/settings", "/dashboard/privacy"]);
-    expect(hrefs(["doctor"])).toEqual(["/dashboard", "/dashboard/patients", "/dashboard/settings", "/dashboard/privacy"]);
+    expect(hrefs(["patient"])).toEqual(["/dashboard", "/dashboard/appointments", "/dashboard/link-record", "/dashboard/profile", "/dashboard/settings", "/dashboard/privacy"]);
+    expect(hrefs(["reception"])).toEqual(["/dashboard", "/dashboard/visits", "/dashboard/reception", "/dashboard/settings", "/dashboard/privacy"]);
+    expect(hrefs(["admin"])).toEqual(["/dashboard", "/dashboard/staff", "/dashboard/doctors", "/dashboard/access-review", "/dashboard/settings", "/dashboard/privacy"]);
+    expect(hrefs(["doctor"])).toEqual(["/dashboard", "/dashboard/schedule", "/dashboard/doctor-profile", "/dashboard/patients", "/dashboard/settings", "/dashboard/privacy"]);
     expect(hrefs(["nurse", "patient"])).toEqual([
       "/dashboard",
+      "/dashboard/appointments",
       "/dashboard/link-record",
       "/dashboard/profile",
       "/dashboard/patients",

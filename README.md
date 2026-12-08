@@ -187,13 +187,45 @@ Without one of these, the record does not open. The attempt is logged.
     record is unlinked but kept, as the law requires. Audit rows stay; they hold ids only.
 - **Housekeeping** runs every hour inside the server (`src/instrumentation.ts`) and finishes due
   deletions and removes expired sessions and links. With several servers, or for a fixed time,
-  run `npm run data:housekeeping` from a scheduler as well; it is safe to run twice.
+  run `npm run data:housekeeping` from a scheduler as well; it is safe to run twice. It also sends
+the visit reminders that are due.
 
 Still open (needs the lawyer / DPO): how long audit rows and the IP addresses in them are kept,
 and the final privacy notice text.
 
 If an email cannot be sent, the person still sees "check your inbox" (so the page reveals
 nothing), and the server logs `Email not sent`. Watch for that line in production.
+
+### Appointments
+
+Rules live in `src/config/booking.ts` (time zone, 60 days ahead, 2 hours notice, 48-hour change
+limit, at most 4 upcoming visits, reminder 24 hours before). Times are stored in UTC and shown in
+the hospital's time zone (`Europe/Berlin`; change `HOSPITAL_TIME_ZONE` there).
+
+- **Doctors** set their weekly hours, visit length (15–60 minutes) and days off under
+  **My schedule**, and their public page (name, job title, about, languages, qualifications,
+  photo) under **My public profile**. The page is shown on `/doctors`, and open for booking,
+  only after they switch it on. Admins can do all of this for any doctor under **Doctors**.
+  Photos are made again on the server (WebP, 800×1000), which drops camera and location data.
+- **Patients** with a confirmed email book from the doctor's page (`/doctors/<name>`): department,
+  day, time and an optional reason. They don't need a linked hospital record; reception links it
+  at the first visit, and the visits follow the record. Under **My appointments** they can move or
+  cancel online until 48 hours before; after that the page shows the phone number.
+- **No double booking**: the server only accepts a free time, and the database refuses two
+  visits that overlap for one doctor or one patient (PostgreSQL exclusion constraints in the
+  `booking` migration; needs the `btree_gist` extension, which the migration turns on).
+- **Reception** sees each day's visits under **Visits**, checks patients in, marks "did not
+  come", and can cancel with a reason. A doctor can cancel their own visits the same way.
+- **Emails** (booked, moved, cancelled, reminder) give only the date, time and reference, never
+  the doctor, department or reason. They are sent after the response, so a slow mail server never
+  keeps the patient waiting. Reminders go out from the hourly housekeeping.
+- Changing hours or adding days off never cancels booked visits; the doctor is told how many
+  visits no longer fit, so they can cancel them and the patients are told.
+- When an account is deleted, its upcoming visits are cancelled; visits without a hospital record
+  go with the account, the others stay with the record.
+
+Not built yet: video visits, booking by reception for a patient on the phone, waiting lists, and
+fees or payment.
 
 ## Useful commands
 

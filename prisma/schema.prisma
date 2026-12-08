@@ -49,6 +49,14 @@ model User {
   emergencyAccess EmergencyAccess[]
   knownDevices    KnownDevice[]
   contactDetails  ContactDetails?
+  /// Doctors only: public profile, weekly hours, days off and the visits booked with them.
+  doctorProfile   DoctorProfile?
+  doctorPhoto     DoctorPhoto?
+  weeklyHours     WeeklyHours[]
+  daysOff         DaysOff[]
+  doctorVisits    Appointment[]     @relation("DoctorVisits")
+  /// Patients: the visits they booked with this account.
+  bookedVisits    Appointment[]     @relation("PatientVisits")
 
   @@map("users")
 }
@@ -113,6 +121,7 @@ model Patient {
   departmentCare  DepartmentCare[]
   careTeam        CareTeamMember[]
   emergencyAccess EmergencyAccess[]
+  appointments    Appointment[]
 
   @@index([familyName, birthDate])
   @@map("patients")
@@ -330,4 +339,115 @@ model AuditEvent {
   @@index([targetType, targetId, at])
   @@index([action, at])
   @@map("audit_events")
+}
+
+// ---------------------------------------------------------------------------
+// Doctors and appointments. Rules in src/config/booking.ts and src/lib/booking/.
+// ---------------------------------------------------------------------------
+
+/// A doctor's public page at /doctors/<slug>. Shown, and open for booking, only while published.
+model DoctorProfile {
+  userId       String   @id
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  slug         String   @unique
+  /// The name patients see, for example "Dr. Anna Müller".
+  displayName  String
+  /// For example "Consultant cardiologist".
+  title        String   @default("")
+  bio          String   @default("")
+  /// English names, for example "German" (src/config/booking.ts).
+  languages    String[] @default([])
+  /// One qualification per item.
+  education    String[] @default([])
+  /// Length of one visit in minutes.
+  visitMinutes Int      @default(30)
+  published    Boolean  @default(false)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+
+  @@map("doctor_profiles")
+}
+
+/// The profile photo, kept apart so profile lists never load the image. Stored as WebP,
+/// resized and without metadata (no camera or location data).
+model DoctorPhoto {
+  userId    String   @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  data      Bytes
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@map("doctor_photos")
+}
+
+/// One block of weekly working hours, in hospital time.
+model WeeklyHours {
+  id          String @id @default(uuid(7)) @db.Uuid
+  doctorId    String
+  doctor      User   @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  /// 1 = Monday … 7 = Sunday
+  weekday     Int
+  /// Minutes after midnight, hospital time.
+  startMinute Int
+  endMinute   Int
+
+  @@index([doctorId])
+  @@map("weekly_hours")
+}
+
+/// Whole days a doctor takes no visits (holiday, training). First and last day included.
+model DaysOff {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  doctorId  String
+  doctor    User     @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  firstDay  DateTime @db.Date
+  lastDay   DateTime @db.Date
+  note      String   @default("")
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([doctorId, lastDay])
+  @@map("days_off")
+}
+
+/// A visit with a doctor. The database itself refuses two visits at the same time for one
+/// doctor or one patient account (exclusion constraints in the migration SQL; Prisma cannot
+/// describe them here).
+model Appointment {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  /// Short reference patients can quote on the phone, for example "K7P2-QX4M".
+  ref            String    @unique
+  doctorId       String
+  doctor         User      @relation("DoctorVisits", fields: [doctorId], references: [id], onDelete: Restrict)
+  /// The patient's online account. Null after the account is deleted.
+  userId         String?
+  user           User?     @relation("PatientVisits", fields: [userId], references: [id], onDelete: SetNull)
+  /// The hospital record, once the account is linked to one.
+  patientId      String?   @db.Uuid
+  patient        Patient?  @relation(fields: [patientId], references: [id], onDelete: SetNull)
+  /// Department slug (src/config/departments.ts).
+  department     String
+  startsAt       DateTime  @db.Timestamptz(3)
+  endsAt         DateTime  @db.Timestamptz(3)
+  /// booked, checked_in, no_show, cancelled
+  status         String    @default("booked")
+  /// Optional, in the patient's words. Seen by the doctor and reception only.
+  reason         String    @default("")
+  bookedById     String
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  cancelledAt    DateTime? @db.Timestamptz(3)
+  /// patient, doctor, reception, admin, account_deleted
+  cancelledBy    String?
+  cancelledById  String?
+  /// Staff only; shown to the patient in the email.
+  cancelReason   String?
+  /// The visit this one replaced when the patient moved it.
+  movedFromId    String?   @db.Uuid
+  reminderSentAt DateTime? @db.Timestamptz(3)
+  checkedInAt    DateTime? @db.Timestamptz(3)
+  checkedInById  String?
+
+  @@index([doctorId, startsAt])
+  @@index([userId, startsAt])
+  @@index([patientId, startsAt])
+  @@index([status, startsAt])
+  @@index([department, startsAt])
+  @@map("appointments")
 }

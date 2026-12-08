@@ -276,3 +276,66 @@ export function accountDeleted(name: string): Email {
     }),
   };
 }
+
+/* ------------------------------------------------------------------ visits
+ * Date, time and reference only. No doctor, department or reason: those can
+ * say something about a person's health, and email is not private enough.
+ */
+
+export interface VisitInfo {
+  /** "Wednesday 9 December 2026 at 09:30" */
+  when: string;
+  ref: string;
+}
+
+const visitLines = (v: VisitInfo) => [`When: ${v.when} (hospital time)`, `Reference: ${v.ref}`];
+
+export function visitBooked(name: string, visit: VisitInfo, changeHours: number, url: string): Email {
+  return {
+    subject: `Your visit at ${site.name} is booked`,
+    ...build({
+      name,
+      intro: ["Your visit is booked.", ...visitLines(visit)],
+      button: { label: "See my appointments", url },
+      after: [`You can change or cancel it online until ${changeHours} hours before. After that, please call us on ${site.phone}.`],
+    }),
+  };
+}
+
+export function visitMoved(name: string, from: VisitInfo, to: VisitInfo, url: string): Email {
+  return {
+    subject: `Your visit at ${site.name} has a new time`,
+    ...build({
+      name,
+      intro: ["You moved your visit.", `New time: ${to.when} (hospital time)`, `Old time: ${from.when}`, `Reference: ${to.ref}`],
+      button: { label: "See my appointments", url },
+      after: [`If you did not do this, call us on ${site.phone}.`],
+    }),
+  };
+}
+
+export function visitCancelled(name: string, visit: VisitInfo, byHospital: { reason: string } | null, url: string): Email {
+  return {
+    subject: `Your visit at ${site.name} is cancelled`,
+    ...build({
+      name,
+      intro: byHospital
+        ? ["We are sorry: we had to cancel your visit.", ...visitLines(visit), `Reason: ${byHospital.reason}`]
+        : ["Your visit is cancelled, as you asked.", ...visitLines(visit)],
+      button: { label: "Book a new time", url },
+      after: byHospital ? [`Questions? Call us on ${site.phone}.`] : [`If you did not cancel it, call us on ${site.phone}.`],
+    }),
+  };
+}
+
+export function visitReminder(name: string, visit: VisitInfo, url: string): Email {
+  return {
+    subject: `Reminder: your visit at ${site.name}`,
+    ...build({
+      name,
+      intro: ["This is a reminder of your visit.", ...visitLines(visit)],
+      button: { label: "See the details", url },
+      after: [`Please bring an ID card. If you cannot come, call us on ${site.phone} so someone else can have the time.`],
+    }),
+  };
+}
