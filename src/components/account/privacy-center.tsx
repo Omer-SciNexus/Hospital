@@ -131,7 +131,7 @@ function DeleteAccount() {
       <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
         <li>You are signed out everywhere at once.</li>
         <li>
-          After {ACCOUNT_DELETION_DAYS} days we delete your login, contact details, devices and sign-in data. Signing in before then cancels it.
+          After {ACCOUNT_DELETION_DAYS} days we delete your login, contact details, devices and sign-in data, and cancel your upcoming visits. Signing in before then cancels the deletion.
         </li>
         <li>Your hospital record stays with the hospital, because the law requires us to keep medical records.</li>
         <li>Want a copy first? Download your data before you delete.</li>

@@ -15,6 +15,7 @@ import {
   Stethoscope,
   Video,
 } from "lucide-react";
+import { DEMO_MODE } from "@/config/demo";
 import { site } from "@/config/site";
 import { featuredDoctors } from "@/data/doctors";
 import { healthPackages } from "@/data/services";
@@ -241,9 +242,12 @@ export default function HomePage() {
               </Button>
             }
           />
-          <div className="mt-4">
-            <DoctorCarousel doctors={featuredDoctors} />
-          </div>
+          {/* Sample doctors only in the demo. Real profiles are on /doctors, which reads the database. */}
+          {DEMO_MODE && (
+            <div className="mt-4">
+              <DoctorCarousel doctors={featuredDoctors} />
+            </div>
+          )}
         </div>
       </section>
 
@@ -337,7 +341,8 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Testimonials */}
+      {/* Testimonials: sample quotes, so only in the demo. Real ones need the patients' consent. */}
+      {DEMO_MODE && (
       <section className="container-page py-16">
         <SectionHeading eyebrow="Patient stories" title="In their words" align="center" />
         <ul className="mt-10 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
@@ -363,6 +368,7 @@ export default function HomePage() {
           ))}
         </ul>
       </section>
+      )}
 
       {/* Blog */}
       <section className="container-page py-16">

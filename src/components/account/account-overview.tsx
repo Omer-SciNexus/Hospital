@@ -1,15 +1,24 @@
 import Link from "next/link";
 import { CalendarDays, CircleCheck, IdCard, Link2, ShieldCheck } from "lucide-react";
-import { site } from "@/config/site";
 import { PageHeader, Panel } from "@/components/dashboard/page-header";
 import { Button } from "@/components/ui/button";
 
 /** Real-mode home. Grows as booking and records get real backends. */
-export function AccountOverview({ name, welcome, mrn }: { name: string; welcome: boolean; mrn: string | null }) {
+export function AccountOverview({
+  name,
+  welcome,
+  mrn,
+  nextVisit,
+}: {
+  name: string;
+  welcome: boolean;
+  mrn: string | null;
+  nextVisit: { day: string; time: string; doctorName: string } | null;
+}) {
   const first = name.trim().split(/\s+/)[0];
   return (
     <div>
-      <PageHeader eyebrow="Patient portal" title={`Hello, ${first}`} description="Your account is ready. More of the portal opens here step by step." />
+      <PageHeader eyebrow="Patient portal" title={`Hello, ${first}`} description="Your account is ready. Book visits, link your hospital record and manage your data here." />
 
       {welcome && (
         <p role="status" className="mb-6 flex items-center gap-2 rounded-2xl bg-green-50 px-4 py-3 text-sm font-medium text-green-800 dark:bg-green-950 dark:text-green-200">
@@ -39,12 +48,23 @@ export function AccountOverview({ name, welcome, mrn }: { name: string; welcome:
             </Button>
           </Panel>
         )}
-        <Panel title="Book a visit">
+        <Panel title={nextVisit ? "Your next visit" : "Book a visit"}>
           <CalendarDays className="size-8 text-primary" aria-hidden />
-          <p className="mt-3 text-sm text-muted-foreground">Online booking opens soon. Until then, please call us to book.</p>
-          <Button asChild variant="soft" size="sm" className="mt-4">
-            <a href={`tel:${site.phone.replace(/[^+\d]/g, "")}`}>Call {site.phone}</a>
-          </Button>
+          {nextVisit ? (
+            <p className="mt-3 text-sm text-muted-foreground">
+              <span className="font-semibold text-foreground">
+                {nextVisit.day} at {nextVisit.time}
+              </span>{" "}
+              with {nextVisit.doctorName}.
+            </p>
+          ) : (
+            <p className="mt-3 text-sm text-muted-foreground">Find a doctor and book a free time online.</p>
+          )}
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button asChild variant="soft" size="sm">
+              <Link href={nextVisit ? "/dashboard/appointments" : "/doctors"}>{nextVisit ? "My appointments" : "Find a doctor"}</Link>
+            </Button>
+          </div>
         </Panel>
         <Panel title="Keep your account safe">
           <ShieldCheck className="size-8 text-primary" aria-hidden />

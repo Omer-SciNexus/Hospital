@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { CornerDownLeft, Search, Stethoscope, ShoppingBag, UserRound } from "lucide-react";
 import { dashboardNav, type Role } from "@/config/navigation";
+import { DEMO_MODE } from "@/config/demo";
 import { doctors } from "@/data/doctors";
 import { patients } from "@/data/patients";
 import { products } from "@/data/products";
@@ -69,7 +70,8 @@ export function CommandMenu({ role }: { role: Role }) {
               href: patientHref[role](p.id),
               icon: <UserRound className="size-4" aria-hidden />,
             }));
-    const docs: Result[] = !q
+    // Sample doctors exist only in the demo; real ones are found on /doctors.
+    const docs: Result[] = !q || !DEMO_MODE
       ? []
       : doctors
           .filter((d) => match(d.name, d.title, d.department))

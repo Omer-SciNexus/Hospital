@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { DEMO_MODE } from "@/config/demo";
+import { getPublicDoctor } from "@/server/booking/doctors";
+import { LiveDoctorPage } from "@/components/booking/live-doctor-page";
 import { Award, BriefcaseMedical, GraduationCap, Languages, MapPin, ShieldCheck, Star, Video } from "lucide-react";
 import { departmentsBySlug } from "@/config/departments";
 import { doctors, doctorsById, doctorsInDepartment } from "@/data/doctors";
@@ -12,18 +15,30 @@ import { InsurerLogo } from "@/components/marketing/insurer-logo";
 import { Breadcrumbs } from "@/components/marketing/page-hero";
 import { BookingWidget } from "./booking-widget";
 
-type Props = { params: Promise<{ id: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ move?: string }> };
 
-export function generateStaticParams() {
-  return doctors.map((d) => ({ id: d.id }));
-}
+/**
+ * Rendered on each request: real profiles and free times change all the time. (A list of
+ * pages to build ahead would make Next.js treat the page as static, and the database
+ * read would then fail.)
+ */
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const d = doctorsById[(await params).id];
+  const { id } = await params;
+  if (!DEMO_MODE) {
+    const doctor = await getPublicDoctor(id);
+    return doctor ? { title: doctor.name, description: [doctor.title, doctor.bio].filter(Boolean).join(". ").slice(0, 160) } : {};
+  }
+  const d = doctorsById[id];
   return d ? { title: d.name, description: `${d.title}. ${d.bio}` } : {};
 }
 
-export default async function DoctorPage({ params }: Props) {
+export default async function DoctorPage({ params, searchParams }: Props) {
+  if (!DEMO_MODE) {
+    const [{ id }, { move }] = await Promise.all([params, searchParams]);
+    return <LiveDoctorPage slug={id} moveId={typeof move === "string" ? move : undefined} />;
+  }
   const doctor = doctorsById[(await params).id];
   if (!doctor) notFound();
   const dept = departmentsBySlug[doctor.department];

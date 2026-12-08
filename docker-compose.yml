@@ -28,6 +28,9 @@ services:
   mail:
     image: axllent/mailpit:v1.27
     restart: unless-stopped
+    environment:
+      # Without this Mailpit looks up the sender's host name first, which can take 8 s in Docker.
+      MP_SMTP_DISABLE_RDNS: "true"
     ports:
       - "127.0.0.1:${MAIL_UI_PORT:-8025}:8025"
       - "127.0.0.1:${MAIL_SMTP_PORT:-1025}:1025"

@@ -211,6 +211,8 @@ export async function redeemLinkCode(input: { code: string; birthDate: Date; use
       if (used.count !== 1) throw new LinkRaceLost("BAD_CODE");
       const linked = await tx.patient.updateMany({ where: { id: linkCode.patientId, userId: null }, data: { userId: user.id, linkedAt: new Date() } });
       if (linked.count !== 1) throw new LinkRaceLost("RECORD_TAKEN");
+      // Visits booked before the link now belong to the record too.
+      await tx.appointment.updateMany({ where: { userId: user.id, patientId: null }, data: { patientId: linkCode.patientId } });
     });
   } catch (error) {
     if (error instanceof LinkRaceLost) return fail(user.id, error.error, "race", linkCode.patientId);
@@ -231,6 +233,8 @@ export async function unlinkAccount(patientId: string, reason: string, staffId: 
   if (!patient?.userId) return false;
   const { count } = await db.patient.updateMany({ where: { id: patientId, userId: patient.userId }, data: { userId: null, linkedAt: null } });
   if (count !== 1) return false;
+  // A wrong link: the account's visits were never this patient's.
+  await db.appointment.updateMany({ where: { userId: patient.userId, patientId }, data: { patientId: null } });
   await audit({
     action: "patient.account_unlinked",
     actorId: staffId,

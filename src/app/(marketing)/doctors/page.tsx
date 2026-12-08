@@ -1,5 +1,9 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { connection } from "next/server";
+import { DEMO_MODE } from "@/config/demo";
+import { listPublicDoctors } from "@/server/booking/doctors";
+import { LiveDoctorDirectory } from "@/components/booking/live-doctor-directory";
 import { Badge } from "@/components/ui/badge";
 import { DoctorCard } from "@/components/marketing/doctor-card";
 import { PageHero } from "@/components/marketing/page-hero";
@@ -11,7 +15,28 @@ export const metadata: Metadata = {
   description: "Search Aurelia Hospital specialists by department, language and video visits, and book online.",
 };
 
-export default function DoctorsPage() {
+type Props = { searchParams: Promise<{ department?: string }> };
+
+export default async function DoctorsPage({ searchParams }: Props) {
+  if (!DEMO_MODE) {
+    // Real mode: published profiles from the database, read on every request.
+    await connection();
+    const [doctors, { department }] = await Promise.all([listPublicDoctors(), searchParams]);
+    return (
+      <>
+        <PageHero
+          image="/images/hero/doctors.png"
+          imageAlt="Doctors and nurses standing together in a hospital corridor"
+          imagePosition="50% 15%"
+          crumbs={[{ label: "Doctors" }]}
+          title="Find your doctor"
+          description="Search by name, department or language, then book a free time online."
+        />
+        <LiveDoctorDirectory doctors={doctors} initialDepartment={typeof department === "string" ? department : ""} />
+      </>
+    );
+  }
+
   return (
     <>
       <PageHero

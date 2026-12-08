@@ -12,6 +12,7 @@ import {
   getDepartment,
 } from "@/config/departments";
 import { categoriesById, categoryImage } from "@/config/marketplace";
+import { DEMO_MODE } from "@/config/demo";
 import { site } from "@/config/site";
 import { doctorsInDepartment } from "@/data/doctors";
 import { productsForDepartment } from "@/data/products";
@@ -40,7 +41,8 @@ export default async function DepartmentPage({ params }: Props) {
   if (!d) notFound();
 
   const group = departmentGroups.find((g) => g.id === d.group)!;
-  const team = doctorsInDepartment(d.slug);
+  // Real mode: the live doctor list is one click away; sample doctors are not shown.
+  const team = DEMO_MODE ? doctorsInDepartment(d.slug) : [];
   const related = departmentsInGroup(d.group).filter((x) => x.slug !== d.slug).slice(0, 4);
   const shop = productsForDepartment(d.slug)
     .sort((a, b) => b.rating * Math.log(b.reviews) - a.rating * Math.log(a.reviews))
@@ -171,6 +173,15 @@ export default async function DepartmentPage({ params }: Props) {
                 <DoctorCard doctor={doc} />
               </Reveal>
             ))}
+            {!DEMO_MODE && (
+              <li className="flex flex-col justify-center rounded-3xl border border-border bg-surface p-6 text-center shadow-soft">
+                <p className="font-display text-lg font-bold">Book online</p>
+                <p className="mt-2 text-sm text-muted-foreground">See our {d.name} doctors and their free times.</p>
+                <Button asChild size="sm" className="mx-auto mt-4">
+                  <Link href={`/doctors?department=${d.slug}`}>Find a doctor</Link>
+                </Button>
+              </li>
+            )}
             <li className="flex flex-col justify-center rounded-3xl border border-dashed border-border p-6 text-center">
               <p className="font-display text-lg font-bold">Not sure who to see?</p>
               <p className="mt-2 text-sm text-muted-foreground">Our care coordinators will match you with the right specialist.</p>
