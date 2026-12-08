@@ -6,6 +6,7 @@ import { CalendarDays, Info } from "lucide-react";
 import { blogPosts } from "@/data/content";
 import { doctorsById } from "@/data/doctors";
 import { departmentsBySlug } from "@/config/departments";
+import { DEMO_MODE } from "@/config/demo";
 import { formatDate } from "@/lib/utils";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -28,8 +29,10 @@ export default async function BlogPostPage({ params }: Props) {
   const { slug } = await params;
   const post = blogPosts.find((p) => p.slug === slug);
   if (!post) notFound();
-  const author = doctorsById[post.author];
-  const dept = author ? departmentsBySlug[author.department] : undefined;
+  // Sample posts are signed by sample doctors: real mode keeps the department, not the name.
+  const sample = doctorsById[post.author];
+  const author = DEMO_MODE ? sample : undefined;
+  const dept = sample ? departmentsBySlug[sample.department] : undefined;
   const more = blogPosts.filter((p) => p.slug !== post.slug).slice(0, 3);
 
   return (
@@ -69,15 +72,15 @@ export default async function BlogPostPage({ params }: Props) {
             <Info className="mt-0.5 size-5 shrink-0" aria-hidden />
             This article is general information, not medical advice. Talk to your doctor about your own health.
           </p>
-          {author && dept && (
+          {dept && (
             <div className="flex flex-col items-start gap-4 rounded-3xl border border-border bg-surface p-6 shadow-soft sm:flex-row sm:items-center">
-              <Avatar name={author.name} src={author.photo} color={dept.accent} size={64} />
+              {author && <Avatar name={author.name} src={author.photo} color={dept.accent} size={64} />}
               <div className="flex-1 text-base">
                 <p className="font-bold">Have questions about this?</p>
-                <p className="text-sm text-muted-foreground">Book a visit with {author.name} or the {dept.name} team.</p>
+                <p className="text-sm text-muted-foreground">{author ? `Book a visit with ${author.name} or the ${dept.name} team.` : `Book a visit with our ${dept.name} team.`}</p>
               </div>
               <Button asChild>
-                <Link href={`/doctors/${author.id}#book`}>Book a visit</Link>
+                <Link href={author ? `/doctors/${author.id}#book` : `/doctors?department=${dept.slug}`}>Book a visit</Link>
               </Button>
             </div>
           )}

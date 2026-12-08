@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ClipboardList, FileSearch, IdCard, ShieldCheck, Users } from "lucide-react";
+import { CalendarCheck, CalendarClock, ClipboardList, FileSearch, IdCard, ShieldCheck, Users } from "lucide-react";
 import { STAFF_IDLE_MINUTES, STAFF_SESSION_HOURS } from "@/config/roles";
 import { PageHeader, Panel } from "@/components/dashboard/page-header";
 import { Button } from "@/components/ui/button";
@@ -10,19 +10,46 @@ export function StaffOverview({
   isAdmin,
   isReception,
   isClinical,
+  isDoctor,
   reviewsWaiting,
+  visitsToday,
 }: {
   name: string;
   isAdmin: boolean;
   isReception: boolean;
   isClinical: boolean;
+  isDoctor: boolean;
   reviewsWaiting: number;
+  /** Booked visits today: the doctor's own, or all of them for reception. */
+  visitsToday: number;
 }) {
   const first = name.trim().split(/\s+/)[0];
   return (
     <div>
       <PageHeader eyebrow="Staff" title={`Hello, ${first}`} description="Your work screens open here step by step, as each part of the system goes live." />
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {isDoctor && (
+          <Panel title="My schedule">
+            <CalendarClock className="size-8 text-primary" aria-hidden />
+            <p className="mt-3 text-sm text-muted-foreground">
+              {visitsToday === 0 ? "No visits booked with you today." : `${visitsToday} ${visitsToday === 1 ? "visit" : "visits"} booked with you today.`} Set your hours and days off here.
+            </p>
+            <Button asChild variant="soft" size="sm" className="mt-4">
+              <Link href="/dashboard/schedule">Open my schedule</Link>
+            </Button>
+          </Panel>
+        )}
+        {isReception && (
+          <Panel title="Visits today">
+            <CalendarCheck className="size-8 text-primary" aria-hidden />
+            <p className="mt-3 text-sm text-muted-foreground">
+              {visitsToday === 0 ? "No visits booked today." : `${visitsToday} ${visitsToday === 1 ? "visit" : "visits"} booked today.`} Check patients in when they arrive.
+            </p>
+            <Button asChild variant="soft" size="sm" className="mt-4">
+              <Link href="/dashboard/visits">Open visits</Link>
+            </Button>
+          </Panel>
+        )}
         {isClinical && (
           <Panel title="Patients">
             <Users className="size-8 text-primary" aria-hidden />

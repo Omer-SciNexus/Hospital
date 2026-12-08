@@ -4,6 +4,7 @@ import { DemoDashboardHome } from "@/components/dashboard/demo-home";
 import { clinicalRoleOf } from "@/config/access";
 import { DEMO_MODE } from "@/config/demo";
 import { hasRole, isStaff } from "@/config/roles";
+import { dayRange, listMyVisits, todayInHospital } from "@/server/booking/lists";
 import { getDb } from "@/server/db";
 import { requireSession } from "@/server/session";
 
@@ -12,18 +13,36 @@ export default async function DashboardHome({ searchParams }: { searchParams: Pr
   const { user } = await requireSession("/dashboard");
   if (isStaff(user.roles)) {
     const isAdmin = hasRole(user.roles, "admin");
-    const reviewsWaiting = isAdmin ? await getDb().emergencyAccess.count({ where: { reviewedAt: null } }) : 0;
+    const isReception = hasRole(user.roles, "reception");
+    const isDoctor = hasRole(user.roles, "doctor");
+    const today = dayRange(todayInHospital());
+    const [reviewsWaiting, visitsToday] = await Promise.all([
+      isAdmin ? getDb().emergencyAccess.count({ where: { reviewedAt: null } }) : 0,
+      isReception || isDoctor
+        ? getDb().appointment.count({ where: { status: { not: "cancelled" }, startsAt: { gte: today.from, lt: today.to }, ...(isReception ? {} : { doctorId: user.id }) } })
+        : 0,
+    ]);
     return (
       <StaffOverview
         name={user.name}
         isAdmin={isAdmin}
-        isReception={hasRole(user.roles, "reception")}
+        isReception={isReception}
         isClinical={!!clinicalRoleOf(user.roles)}
+        isDoctor={isDoctor}
         reviewsWaiting={reviewsWaiting}
+        visitsToday={visitsToday}
       />
     );
   }
   const { welcome } = await searchParams;
-  const record = await getDb().patient.findUnique({ where: { userId: user.id }, select: { mrn: true } });
-  return <AccountOverview name={user.name} welcome={welcome === "1"} mrn={record?.mrn ?? null} />;
+  const [record, visits] = await Promise.all([getDb().patient.findUnique({ where: { userId: user.id }, select: { mrn: true } }), listMyVisits(user.id)]);
+  const next = visits.find((v) => v.upcoming && v.status === "booked");
+  return (
+    <AccountOverview
+      name={user.name}
+      welcome={welcome === "1"}
+      mrn={record?.mrn ?? null}
+      nextVisit={next ? { day: next.day, time: next.time, doctorName: next.doctorName } : null}
+    />
+  );
 }

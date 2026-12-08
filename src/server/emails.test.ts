@@ -12,7 +12,13 @@ import {
   signInPaused,
   verifyEmail,
   verifyNewEmail,
+  visitBooked,
+  visitCancelled,
+  visitMoved,
+  visitReminder,
 } from "./emails";
+
+const visit = { when: "Wednesday 9 December 2026 at 09:30", ref: "K7P2-QX4M" };
 
 describe("account emails", () => {
   it("puts the link in both versions", () => {
@@ -38,6 +44,10 @@ describe("account emails", () => {
       deletionScheduled("A", "14 December 2026", "s"),
       deletionCancelled("A"),
       accountDeleted("A"),
+      visitBooked("A", visit, 48, "u"),
+      visitMoved("A", visit, visit, "u"),
+      visitCancelled("A", visit, null, "u"),
+      visitReminder("A", visit, "u"),
     ]) {
       expect(email.subject.length).toBeGreaterThan(5);
       expect(email.text).not.toMatch(/^Hello ,/);
@@ -49,5 +59,14 @@ describe("account emails", () => {
     expect(email.text).toContain("Device: Firefox on Linux");
     expect(email.text).not.toContain("IP address");
     expect(newDeviceSignIn("Sara", { device: "x", when: "y", ip: "203.0.113.9" }, "s").text).toContain("IP address: 203.0.113.9");
+  });
+
+  it("gives the time and reference of a visit, and the reason only when the hospital cancels", () => {
+    const booked = visitBooked("Sara", visit, 48, "http://localhost:3000/dashboard/appointments");
+    expect(booked.text).toContain("When: Wednesday 9 December 2026 at 09:30 (hospital time)");
+    expect(booked.text).toContain("Reference: K7P2-QX4M");
+    expect(booked.text).toContain("until 48 hours before");
+    expect(visitCancelled("Sara", visit, { reason: "Doctor is ill" }, "u").text).toContain("Reason: Doctor is ill");
+    expect(visitCancelled("Sara", visit, null, "u").text).not.toContain("Reason:");
   });
 });

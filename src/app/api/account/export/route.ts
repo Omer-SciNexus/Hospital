@@ -9,7 +9,7 @@ import { getSession } from "@/server/session";
 export const dynamic = "force-dynamic";
 
 /** Only the person's own account activity. Staff work on patient records is not theirs to download here. */
-const OWN_ACTIVITY = ["auth.", "account.", "profile."];
+const OWN_ACTIVITY = ["auth.", "account.", "profile.", "appointment.", "doctor."];
 
 /**
  * "Download my data" (GDPR articles 15 and 20): everything the online account holds
@@ -22,7 +22,7 @@ export async function GET() {
   const userId = session.user.id;
   const db = getDb();
 
-  const [user, contact, patient, sessions, devices, activity] = await Promise.all([
+  const [user, contact, patient, sessions, devices, activity, visits, doctorProfile] = await Promise.all([
     db.user.findUnique({
       where: { id: userId },
       select: {
@@ -63,6 +63,24 @@ export async function GET() {
       orderBy: { at: "desc" },
       take: 5000,
     }),
+    db.appointment.findMany({
+      where: { userId },
+      select: {
+        ref: true,
+        startsAt: true,
+        endsAt: true,
+        status: true,
+        department: true,
+        reason: true,
+        createdAt: true,
+        cancelledAt: true,
+        cancelledBy: true,
+        cancelReason: true,
+        doctor: { select: { name: true, doctorProfile: { select: { displayName: true } } } },
+      },
+      orderBy: { startsAt: "desc" },
+    }),
+    db.doctorProfile.findUnique({ where: { userId }, select: { displayName: true, title: true, bio: true, languages: true, education: true, published: true, slug: true } }),
   ]);
   if (!user) return new Response("Please sign in", { status: 401 });
 
@@ -82,6 +100,8 @@ export async function GET() {
         }
       : null,
     whoOpenedMyRecord: patient ? await listRecordAccess(patient.id) : [],
+    visits: visits.map(({ doctor, ...v }) => ({ ...v, doctor: doctor.doctorProfile?.displayName ?? doctor.name })),
+    ...(doctorProfile ? { myPublicDoctorProfile: doctorProfile } : {}),
     signedIn: sessions.map((s) => ({ device: describeDevice(s.userAgent), ipAddress: s.ipAddress, signedInAt: s.createdAt, endsAt: s.expiresAt })),
     knownBrowsers: devices.map((d) => ({ device: d.label, firstUsed: d.firstSeenAt, lastUsed: d.lastSeenAt })),
     accountActivity: activity,

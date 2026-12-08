@@ -1,12 +1,14 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { BlogPost } from "@/data/content";
+import { DEMO_MODE } from "@/config/demo";
 import { doctorsById } from "@/data/doctors";
 import { formatDate } from "@/lib/utils";
 import { Avatar } from "@/components/ui/avatar";
 
 export function BlogCard({ post, featured }: { post: BlogPost; featured?: boolean }) {
-  const author = doctorsById[post.author];
+  // The sample posts are signed by sample doctors; real mode leaves the name out.
+  const author = DEMO_MODE ? doctorsById[post.author] : undefined;
   return (
     <article className="group relative flex h-full flex-col">
       <div className={featured ? "relative aspect-[16/10] overflow-hidden rounded-3xl" : "relative aspect-[3/2] overflow-hidden rounded-3xl"}>

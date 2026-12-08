@@ -43,7 +43,7 @@ export async function cancelDeletionOnSignIn(userId: string) {
 
 /**
  * Deletes the accounts whose waiting time is over: the login, sessions, devices and
- * contact details go; the hospital record is unlinked and kept. Audit rows stay
+ * contact details go; upcoming visits are cancelled; the hospital record is unlinked and kept. Audit rows stay
  * (they hold ids only). Safe to run on several servers at once.
  */
 export async function purgeDueAccounts(now = new Date()) {
@@ -56,6 +56,10 @@ export async function purgeDueAccounts(now = new Date()) {
     const patientId = await db.$transaction(async (tx) => {
       const patient = await tx.patient.findUnique({ where: { userId: user.id }, select: { id: true } });
       if (patient) await tx.patient.update({ where: { id: patient.id }, data: { userId: null, linkedAt: null } });
+      // Upcoming visits are cancelled, so the times are free again. Visits without a hospital
+      // record go with the account; the others stay with the record (their account link is cleared).
+      await tx.appointment.updateMany({ where: { userId: user.id, status: "booked", startsAt: { gt: now } }, data: { status: "cancelled", cancelledAt: now, cancelledBy: "account_deleted" } });
+      await tx.appointment.deleteMany({ where: { userId: user.id, patientId: null } });
       await tx.verification.deleteMany({ where: { value: user.id } });
       const { count } = await tx.user.deleteMany({ where: { id: user.id, deleteAfter: { lte: now } } });
       if (count !== 1) throw new Error("NOT_DUE");

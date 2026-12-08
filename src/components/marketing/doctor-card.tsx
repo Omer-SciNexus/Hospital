@@ -1,11 +1,18 @@
 import Image from "next/image";
 import Link from "next/link";
-import { CalendarDays, Star, Video } from "lucide-react";
+import { CalendarDays, Languages, Star, Video } from "lucide-react";
 import { departmentsBySlug } from "@/config/departments";
 import type { Doctor } from "@/data/doctors";
 import { cn, initials } from "@/lib/utils";
 
-export function DoctorPortrait({ doctor, className, sizes }: { doctor: Doctor; className?: string; sizes: string }) {
+/**
+ * What a card needs. Demo doctors have ratings and a "next available" text; real doctors
+ * (from the database) have neither, so those parts are left out for them.
+ */
+export type CardDoctor = Pick<Doctor, "id" | "name" | "title" | "department"> &
+  Partial<Pick<Doctor, "photo" | "telehealth" | "rating" | "reviews" | "nextAvailable" | "languages">>;
+
+export function DoctorPortrait({ doctor, className, sizes }: { doctor: CardDoctor; className?: string; sizes: string }) {
   const accent = departmentsBySlug[doctor.department]?.accent ?? "#0ea5a4";
   return (
     <div
@@ -13,7 +20,15 @@ export function DoctorPortrait({ doctor, className, sizes }: { doctor: Doctor; c
       style={{ background: `linear-gradient(160deg, ${accent}26, ${accent}0d)` }}
     >
       {doctor.photo ? (
-        <Image src={doctor.photo} alt={doctor.name} fill sizes={sizes} className="object-cover object-top" />
+        <Image
+          src={doctor.photo}
+          alt={doctor.name}
+          fill
+          sizes={sizes}
+          // Real profile photos come from our API already resized.
+          unoptimized={doctor.photo.startsWith("/api/")}
+          className="object-cover object-top"
+        />
       ) : (
         <div className="absolute inset-0 grid place-items-center">
           <span className="text-dept font-display text-5xl font-extrabold" style={{ ["--dept" as string]: accent }}>
@@ -25,7 +40,7 @@ export function DoctorPortrait({ doctor, className, sizes }: { doctor: Doctor; c
   );
 }
 
-export function DoctorCard({ doctor }: { doctor: Doctor }) {
+export function DoctorCard({ doctor }: { doctor: CardDoctor }) {
   const dept = departmentsBySlug[doctor.department];
   return (
     <article className="group relative flex h-full flex-col overflow-hidden rounded-3xl border border-border bg-surface shadow-soft transition-all duration-300 hover:-translate-y-1 hover:shadow-lift">
@@ -49,17 +64,26 @@ export function DoctorCard({ doctor }: { doctor: Doctor }) {
           </Link>
         </h3>
         <p className="text-sm text-muted-foreground">{doctor.title}</p>
-        <div className="mt-4 flex items-center justify-between border-t border-border pt-4 text-sm">
-          <span className="flex items-center gap-1 font-semibold">
-            <Star className="size-4 fill-amber-400 text-amber-400" aria-hidden />
-            {doctor.rating.toFixed(1)}
-            <span className="font-normal text-muted-foreground">({doctor.reviews})</span>
-          </span>
-          <span className="flex items-center gap-1.5 text-muted-foreground">
-            <CalendarDays className="size-4" aria-hidden />
-            {doctor.nextAvailable}
-          </span>
-        </div>
+        {doctor.rating !== undefined ? (
+          <div className="mt-4 flex items-center justify-between border-t border-border pt-4 text-sm">
+            <span className="flex items-center gap-1 font-semibold">
+              <Star className="size-4 fill-amber-400 text-amber-400" aria-hidden />
+              {doctor.rating.toFixed(1)}
+              <span className="font-normal text-muted-foreground">({doctor.reviews})</span>
+            </span>
+            <span className="flex items-center gap-1.5 text-muted-foreground">
+              <CalendarDays className="size-4" aria-hidden />
+              {doctor.nextAvailable}
+            </span>
+          </div>
+        ) : (
+          !!doctor.languages?.length && (
+            <p className="mt-4 flex items-center gap-1.5 border-t border-border pt-4 text-sm text-muted-foreground">
+              <Languages className="size-4 shrink-0" aria-hidden />
+              <span className="truncate">{doctor.languages.join(", ")}</span>
+            </p>
+          )
+        )}
       </div>
     </article>
   );
