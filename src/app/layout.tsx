@@ -1,16 +1,23 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Plus_Jakarta_Sans } from "next/font/google";
+import localFont from "next/font/local";
 import { Providers } from "@/components/providers";
 import { themeScript } from "@/components/layout/theme-toggle";
 import { site } from "@/config/site";
 import { siteUrl } from "./sitemap";
 import "./globals.css";
 
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
-const jakarta = Plus_Jakarta_Sans({
-  subsets: ["latin"],
+// The font files live in the repo (src/app/fonts, OFL licence), so the build never
+// downloads from Google Fonts. Those downloads failed at random on Vercel.
+const inter = localFont({
+  src: "./fonts/inter-latin.woff2",
+  weight: "100 900",
+  variable: "--font-inter",
+  display: "swap",
+});
+const jakarta = localFont({
+  src: "./fonts/plus-jakarta-sans-latin.woff2",
+  weight: "200 800",
   variable: "--font-jakarta",
-  weight: ["500", "600", "700", "800"],
   display: "swap",
 });
 
