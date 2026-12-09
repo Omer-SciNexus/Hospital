@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { LINK_ACCOUNT_MAX_FAILS_PER_DAY } from "@/config/patients";
 import { hasRole } from "@/config/roles";
@@ -55,12 +56,16 @@ export async function findPatients(input: SearchInput): Promise<{ ok: true; rows
   };
 }
 
-export async function addPatient(input: z.input<typeof registerInputSchema>): Promise<{ ok: true; id: string } | (Fail & { existingId?: string })> {
+/**
+ * Registers a record and opens it. The redirect comes with the action's answer: moving on in
+ * the browser after the action (router.push) sometimes never finished on slow machines.
+ */
+export async function addPatient(input: z.input<typeof registerInputSchema>): Promise<Fail & { existingId?: string }> {
   const staff = await requireReception();
   const parsed = registerInputSchema.safeParse(input);
   if (!parsed.success) return fail(firstIssue(parsed.error));
   const result = await registerPatient(parsed.data, staff.id);
-  if (result.ok) return result;
+  if (result.ok) redirect(`${RECEPTION}/${result.id}`);
   if (result.error === "DUPLICATE") return { ok: false, error: "A record with this name and birth date already exists.", existingId: result.existingId };
   return fail("The record could not be saved. Please try again.");
 }
@@ -118,7 +123,8 @@ const redeemMessages: Record<RedeemError, string> = {
 
 const redeemInput = z.object({ code: z.string().trim().min(1, "Please enter the code from reception").max(40), birthDate: birthDateField });
 
-export async function linkMyRecord(input: z.input<typeof redeemInput>): Promise<{ ok: true } | Fail> {
+/** Links the record, then shows the "linked" page (redirect in the answer, as in addPatient). */
+export async function linkMyRecord(input: z.input<typeof redeemInput>): Promise<Fail> {
   const { user } = await requireSession("/dashboard/link-record");
   if (!hasRole(user.roles, "patient")) return fail("Only patient accounts can be linked to a hospital record.");
   const parsed = redeemInput.safeParse(input);
@@ -126,5 +132,5 @@ export async function linkMyRecord(input: z.input<typeof redeemInput>): Promise<
   const result = await redeemLinkCode({ code: parsed.data.code, birthDate: parsed.data.birthDate, user });
   if (!result.ok) return fail(redeemMessages[result.error]);
   revalidatePath("/dashboard", "layout");
-  return { ok: true };
+  redirect("/dashboard/link-record?linked=1");
 }
