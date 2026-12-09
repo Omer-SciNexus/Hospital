@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { Link2, LoaderCircle } from "lucide-react";
 import { normalizeLinkCode } from "@/lib/link-code";
 import { linkMyRecord } from "@/server/patients/actions";
@@ -11,7 +10,6 @@ import { FieldError, Input, Label } from "@/components/ui/form-controls";
 
 /** The patient types the code from reception and their birth date. */
 export function LinkRecordForm({ initialCode }: { initialCode: string }) {
-  const router = useRouter();
   const [code, setCode] = useState(initialCode);
   const [birthDate, setBirthDate] = useState("");
   const [codeError, setCodeError] = useState("");
@@ -32,9 +30,9 @@ export function LinkRecordForm({ initialCode }: { initialCode: string }) {
       return;
     }
     start(async () => {
+      // On success the action itself opens the "linked" page; only a refusal comes back here.
       const result = await linkMyRecord({ code, birthDate });
-      if (result.ok) router.replace("/dashboard/link-record?linked=1");
-      else setError(result.error);
+      if (result) setError(result.error);
     });
   }
 
