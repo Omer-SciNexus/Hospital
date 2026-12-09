@@ -2,7 +2,6 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { ChevronRight, Link2, LoaderCircle, UserPlus } from "lucide-react";
 import { formatDay } from "@/lib/utils";
 import { addPatient, findPatients, type PatientRow } from "@/server/patients/actions";
@@ -70,7 +69,6 @@ function Results({ rows }: { rows: PatientRow[] }) {
 }
 
 function RegisterForm() {
-  const router = useRouter();
   const [givenName, setGivenName] = useState("");
   const [familyName, setFamilyName] = useState("");
   const [birthDate, setBirthDate] = useState("");
@@ -83,11 +81,9 @@ function RegisterForm() {
     start(async () => {
       setError("");
       setExistingId(undefined);
+      // On success the action itself opens the new record; only a refusal comes back here.
       const result = await addPatient({ givenName, familyName, birthDate });
-      if (result.ok) {
-        router.push(`/dashboard/reception/${result.id}`);
-        return;
-      }
+      if (!result) return;
       setError(result.error);
       setExistingId(result.existingId);
     });

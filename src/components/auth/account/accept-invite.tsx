@@ -28,6 +28,7 @@ const messages: Record<string, string> = {
   SIGN_IN_FIRST: "This email already has an account. Please sign in first.",
   WRONG_ACCOUNT: "You are signed in with a different account. Sign out, then open the link again.",
   PASSWORD_COMPROMISED: "This password has appeared in a data leak. Please choose a different one.",
+  PASSWORD_CHECK_UNAVAILABLE: "We could not check your password just now. Please try again in a minute.",
   PASSWORD_INVALID: "Please check your name and password.",
   FAILED: "Something went wrong on our side. Please try again in a moment.",
 };

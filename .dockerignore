@@ -10,3 +10,9 @@ docs
 src/generated
 *.tsbuildinfo
 npm-debug.log*
+e2e
+playwright-report
+test-results
+blob-report
+.github
+playwright.config.ts

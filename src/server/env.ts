@@ -46,4 +46,12 @@ export function parseServerEnv(source: Record<string, string | undefined>, demoM
   return result.data;
 }
 
-export const serverEnv = parseServerEnv(process.env, DEMO_MODE);
+export const serverEnv = parseServerEnv(
+  {
+    ...process.env,
+    // Written out so Next.js puts in the value from build time, the same one the browser
+    // code uses. A Docker container gets it as a build argument, not as a runtime setting.
+    NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
+  },
+  DEMO_MODE,
+);

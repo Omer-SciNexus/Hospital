@@ -4,7 +4,7 @@ import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError, createAuthMiddleware, getIP, getSessionFromCtx, isAPIError } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import type { BetterAuthPlugin } from "better-auth";
-import { haveIBeenPwned, twoFactor } from "better-auth/plugins";
+import { twoFactor } from "better-auth/plugins";
 import { PRIVACY_NOTICE_VERSION } from "@/config/legal";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/config/password";
 import { isStaff, STAFF_SESSION_HOURS } from "@/config/roles";
@@ -19,6 +19,7 @@ import { serverEnv } from "./env";
 import { sendEmail } from "./mail";
 import { cancelDeletionOnSignIn } from "./privacy/deletion";
 import { checkDevice } from "./security/devices";
+import { isPasswordLeaked, LeakCheckUnavailable } from "./security/leaked-passwords";
 import { clearWrongPasswords, countWrongPassword, signInPausedUntil } from "./security/sign-in-guard";
 
 const HOUR = 60 * 60;
@@ -51,6 +52,30 @@ const UNUSED_PATHS = [
 
 /** Requests that end with a real, fully signed-in session. */
 const SIGN_IN_PATHS = new Set(["/sign-in/email", "/verify-email", "/two-factor/verify-totp", "/two-factor/verify-backup-code"]);
+
+/** Where each request that sets a password carries the new password. */
+const NEW_PASSWORD_FIELD: Record<string, string> = { "/sign-up/email": "password", "/reset-password": "newPassword", "/change-password": "newPassword" };
+
+/**
+ * Refuses a new password that appeared in a data leak. Runs in the "before" hook, so the
+ * call to the outside service happens before Better Auth opens its database transaction:
+ * a slow answer used to hold the sign-up transaction open until it expired.
+ */
+async function refuseLeakedPassword(path: string, body: unknown) {
+  const field = NEW_PASSWORD_FIELD[path];
+  const password = field ? (body as Record<string, unknown> | undefined)?.[field] : undefined;
+  // Too short or too long is refused by the endpoint itself, with its own message.
+  if (typeof password !== "string" || password.length < PASSWORD_MIN_LENGTH || password.length > PASSWORD_MAX_LENGTH) return;
+  try {
+    if (await isPasswordLeaked(password)) {
+      throw new APIError("BAD_REQUEST", { code: "PASSWORD_COMPROMISED", message: "This password has appeared in a data leak. Please choose a different one." });
+    }
+  } catch (error) {
+    if (!(error instanceof LeakCheckUnavailable)) throw error;
+    console.error("Leaked-password check: service did not answer in time");
+    throw new APIError("SERVICE_UNAVAILABLE", { code: "PASSWORD_CHECK_UNAVAILABLE", message: "We could not check your password just now. Please try again in a minute." });
+  }
+}
 
 function errorCode(value: unknown) {
   return isAPIError(value) ? (value.body as { code?: string } | undefined)?.code : undefined;
@@ -298,10 +323,10 @@ function createAuth() {
             throw new APIError("FORBIDDEN", { code: "STAFF_EMAIL_MANAGED", message: "Staff emails are changed by an admin." });
           }
         }
-        if (ctx.path !== "/sign-up/email") return;
-        if (ctx.body?.privacyNoticeVersion !== PRIVACY_NOTICE_VERSION) {
+        if (ctx.path === "/sign-up/email" && ctx.body?.privacyNoticeVersion !== PRIVACY_NOTICE_VERSION) {
           throw new APIError("BAD_REQUEST", { code: "PRIVACY_NOTICE_NOT_ACCEPTED", message: "Please read and accept the privacy notice." });
         }
+        await refuseLeakedPassword(ctx.path, ctx.body);
       }),
       // A changed password gets the same alert email as a reset one.
       after: createAuthMiddleware(async (ctx) => {
@@ -349,10 +374,6 @@ function createAuth() {
     },
 
     plugins: [
-      // Sends only the first 5 characters of the password's SHA-1 hash, never the password.
-      haveIBeenPwned({
-        customPasswordCompromisedMessage: "This password has appeared in a data leak. Please choose a different one.",
-      }),
       // Authenticator app codes. Required for staff (src/server/session.ts), optional for patients.
       twoFactor({
         issuer: site.name,

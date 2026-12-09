@@ -39,7 +39,8 @@ export function BookingPanel({
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
-  const [done, setDone] = useState<{ ref: string; when: string } | null>(null);
+  // `moved` is kept here: after the move the page reloads, the old visit is gone and `move` becomes null.
+  const [done, setDone] = useState<{ ref: string; when: string; moved: boolean } | null>(null);
 
   const pages = Math.ceil(days.length / PAGE);
   const shown = days.slice(page * PAGE, page * PAGE + PAGE);
@@ -65,7 +66,7 @@ export function BookingPanel({
       return;
     }
     const time = slots.find((s) => s.start === start)?.time;
-    setDone({ ref: result.ref, when: `${formatDayKey(day, "long")} at ${time}` });
+    setDone({ ref: result.ref, when: `${formatDayKey(day, "long")} at ${time}`, moved: !!move });
     router.refresh();
   }
 
@@ -73,7 +74,7 @@ export function BookingPanel({
     return (
       <div className="p-6 text-center sm:p-8" role="status">
         <CalendarCheck className="mx-auto size-12 text-primary" aria-hidden />
-        <h2 className="mt-3 text-2xl font-extrabold">{move ? "Your visit is moved" : "You're booked"}</h2>
+        <h2 className="mt-3 text-2xl font-extrabold">{done.moved ? "Your visit is moved" : "You're booked"}</h2>
         <p className="mt-2 text-sm text-muted-foreground">
           {doctor.name} on <span className="font-semibold text-foreground">{done.when}</span>. We sent you an email.
         </p>

@@ -235,13 +235,48 @@ fees or payment.
 | `npm run build` / `npm start` | Production build, then run it |
 | `npm run lint` | Check code style |
 | `npm run typecheck` | Check TypeScript types |
-| `npm test` | Run the tests |
+| `npm test` | Run the unit tests |
+| `npm run e2e:build` / `npm run e2e` | Real-mode build, then the browser tests (see [Tests](#tests)) |
 | `npm run services:up` / `services:down` | Start / stop the database and mail inbox |
 | `npm run db:migrate -- --name <change>` | After editing `prisma/schema.prisma`: make and apply a migration |
 | `npm run db:deploy` | Apply migrations on a server (no new ones are made) |
 | `npm run db:studio` | Browse the database in the browser |
 | `npm run staff:invite -- --email <email> --roles admin` | Invite a staff member from the command line (first admin) |
-| `npm run data:housekeeping` | Run the clean-up once (account deletions that are due, expired sessions). The server also runs it every hour |
+| `npm run data:housekeeping` | Run the clean-up once (account deletions that are due, expired sessions, visit reminders). The server also runs it every hour |
+
+## Tests
+
+- **Unit tests** (`npm test`, Vitest): rules such as free times, who may open a record,
+  the access log and email texts. They need nothing else running. Files: `src/**/*.test.ts`.
+- **Browser tests** (Playwright, folder `e2e/`): real people's paths through the real mode,
+  in a real browser, with the database and the email inbox. For example: sign up and confirm
+  the email, staff join with two-step login, reception links a record, a doctor sets hours,
+  two patients book the same time at once, account deletion after 7 days.
+
+Run the browser tests:
+
+```bash
+npm run services:up          # database + mail inbox
+npm run db:deploy            # tables
+npm run e2e:build            # build in real mode (needs BETTER_AUTH_SECRET in .env)
+npx playwright install chromium   # once: the test browser
+npm run e2e                  # starts the app on port 3131 and runs every file in e2e/
+```
+
+- `NEXT_PUBLIC_SITE_URL` in `.env` must be the address the tests open
+  (`http://localhost:3131`), or sign-in refuses the requests.
+- The tests add accounts with unique names to the database in `.env`. They refuse to run
+  against a database that is not on this computer. Never point them at a live one.
+- `npx playwright test e2e/booking.spec.ts` runs one file. `npm run e2e:report` shows the
+  last report, with a screenshot and a step-by-step trace of each failed test.
+- No test browser download? Use an installed Chrome:
+  `E2E_CHROME_PATH="C:/Program Files/Google/Chrome/Application/chrome.exe" npm run e2e`.
+- Sign-up and new passwords are checked against "Have I Been Pwned", so the tests need the
+  internet.
+
+GitHub runs all of this on every pull request and on pushes to `staging` and `master`
+(`.github/workflows/ci.yml`): lint, types, unit tests and the demo build; the browser tests
+against PostgreSQL and Mailpit; and a Docker build of the whole stack in real mode.
 
 ## Run the whole app in Docker
 
@@ -250,8 +285,18 @@ docker compose --profile app up -d --build
 ```
 
 This builds the app, runs the migrations once, then starts the app on
-http://localhost:3000. To build it in real mode, set `NEXT_PUBLIC_DEMO_MODE=false` in `.env`
-first.
+http://localhost:3000. To build it in real mode, set `NEXT_PUBLIC_DEMO_MODE=false` and
+`BETTER_AUTH_SECRET` in `.env` first. Docker checks the app's health every 30 seconds
+(`/api/health`: the server answers and reaches the database).
+
+One-off jobs run in the `tasks` image, with the same settings as the app:
+
+```bash
+# The first admin (prints the invite link and emails it)
+docker compose --profile tools run --rm tasks npm run staff:invite -- --email anna@hospital.eu --roles admin
+# The clean-up, for example from a nightly scheduler
+docker compose --profile tools run --rm tasks
+```
 
 ## Folders
 
