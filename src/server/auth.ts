@@ -15,6 +15,7 @@ import { audit } from "./audit";
 import { getDb } from "./db";
 import { verifyJWT } from "better-auth/crypto";
 import { accountExists, confirmEmailChange, emailChanged, newDeviceSignIn, passwordChanged, resetPassword, signInPaused, verifyEmail, verifyNewEmail } from "./emails";
+import { clientIpHeader } from "./client-ip";
 import { serverEnv } from "./env";
 import { sendEmail } from "./mail";
 import { cancelDeletionOnSignIn } from "./privacy/deletion";
@@ -217,6 +218,8 @@ function createAuth() {
     logger: { level: "warn" },
     telemetry: { enabled: false },
     disabledPaths: UNUSED_PATHS,
+    // Which header holds the visitor's IP (rate limits, sign-in history). See CLIENT_IP_HEADER.
+    advanced: { ipAddress: { ipAddressHeaders: [clientIpHeader()] } },
 
     emailAndPassword: {
       enabled: true,

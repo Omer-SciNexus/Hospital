@@ -5,6 +5,7 @@ import { themeScript } from "@/components/layout/theme-toggle";
 import { site } from "@/config/site";
 import { siteUrl } from "./sitemap";
 import "./globals.css";
+import { TestVersionBanner } from "@/components/layout/test-version-banner";
 
 // The font files live in the repo (src/app/fonts, OFL licence), so the build never
 // downloads from Google Fonts. Those downloads failed at random on Vercel.
@@ -47,6 +48,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         >
           Skip to content
         </a>
+        <TestVersionBanner />
         <Providers>{children}</Providers>
       </body>
     </html>

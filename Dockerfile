@@ -33,8 +33,10 @@ FROM deps AS builder
 # NEXT_PUBLIC_* values are baked into the build, so they are build arguments.
 ARG NEXT_PUBLIC_DEMO_MODE=true
 ARG NEXT_PUBLIC_SITE_URL=http://localhost:3000
+ARG NEXT_PUBLIC_TEST_VERSION=false
 ENV NEXT_PUBLIC_DEMO_MODE=$NEXT_PUBLIC_DEMO_MODE
 ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL
+ENV NEXT_PUBLIC_TEST_VERSION=$NEXT_PUBLIC_TEST_VERSION
 ENV BUILD_STANDALONE=1
 # Placeholders so the settings check passes in real mode. Nothing connects or signs
 # anything during the build, and this stage's ENV does not reach the runner image.
@@ -47,6 +49,9 @@ COPY . .
 RUN NODE_OPTIONS=--max-old-space-size=8192 npm run build
 
 FROM base AS runner
+# The commit this image was built from, shown by /api/health (the deploy waits for it).
+ARG APP_VERSION=dev
+ENV APP_VERSION=$APP_VERSION
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
@@ -57,5 +62,5 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 USER nextjs
 EXPOSE 3000
 # Healthy = the server answers and, in real mode, reaches the database.
-HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3   CMD ["node", "-e", "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3   CMD ["node", "-e", "fetch('http://127.0.0.1:' + (process.env.PORT || 3000) + '/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 CMD ["node", "server.js"]

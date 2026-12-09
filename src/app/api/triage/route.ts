@@ -5,6 +5,7 @@ import { mockReply } from "@/lib/triage/mock";
 import { takeLiveSlot, takeVisitorSlot } from "@/lib/triage/rate-limit";
 import { findRedFlag } from "@/lib/triage/red-flags";
 import { triageRequestSchema, type ChatMessage, type TriageMode, type TriageResponse } from "@/lib/triage/types";
+import { clientIp } from "@/server/client-ip";
 
 export const runtime = "nodejs";
 
@@ -38,7 +39,7 @@ export async function POST(request: Request) {
     if (flag) return send({ kind: "emergency", type: flag, mode });
   }
 
-  const visitor = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  const visitor = clientIp(request.headers) ?? "unknown";
   if (!takeVisitorSlot(visitor)) return send({ kind: "unavailable", reason: "busy", mode }, 429);
 
   const patientTurns = messages.filter((m) => m.role === "user").length;
