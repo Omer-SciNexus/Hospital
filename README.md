@@ -278,6 +278,22 @@ GitHub runs all of this on every pull request and on pushes to `staging` and `ma
 (`.github/workflows/ci.yml`): lint, types, unit tests and the demo build; the browser tests
 against PostgreSQL and Mailpit; and a Docker build of the whole stack in real mode.
 
+## Put it online for free
+
+[docs/deploy-free.md](docs/deploy-free.md) puts the real mode online with free services in
+the EU: Render (app, Frankfurt), Neon (database, Frankfurt) and Brevo (email). GitHub builds
+the image and updates Render after each merge into `master`
+(`.github/workflows/deploy.yml`), and runs the clean-up every hour
+(`.github/workflows/housekeeping.yml`). Free plans suit a test version; the hospital's
+lawyer or DPO must approve the services before real patient data.
+
+Settings for any live server (see `.env.example`):
+
+- `CLIENT_IP_HEADER`: the header with the visitor's IP behind the host's proxy
+  (Render: `cf-connecting-ip`). Without it, sign-in limits can't tell visitors apart.
+- `CRON_SECRET`: lets a scheduler run the clean-up (`POST /api/cron/housekeeping`).
+- `NEXT_PUBLIC_TEST_VERSION=true`: a banner asks people not to enter real health information.
+
 ## Run the whole app in Docker
 
 ```bash

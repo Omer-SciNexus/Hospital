@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Mail, MapPin, Phone, Siren } from "lucide-react";
 import { footerNav } from "@/config/navigation";
 import { departments } from "@/config/departments";
+import { APP_NOTICE, DEMO_MODE } from "@/config/demo";
 import { site } from "@/config/site";
 import { Logo } from "./logo";
 import { NewsletterForm } from "./newsletter-form";
@@ -84,7 +85,10 @@ export function SiteFooter() {
         </div>
 
         <div className="flex flex-col gap-4 border-t border-white/10 py-6 text-xs text-brand-300 sm:flex-row sm:items-center sm:justify-between">
-          <p>© {new Date().getFullYear()} {site.name}. A demo project: names, people and numbers are made up.</p>
+          <p>
+            © {new Date().getFullYear()} {site.name}.{" "}
+            {DEMO_MODE ? "A demo project: names, people and numbers are made up." : APP_NOTICE}
+          </p>
           <div className="flex flex-wrap gap-x-5 gap-y-2">
             {site.social.map((s) => (
               <a key={s.label} href={s.href} className="hover:text-white">
