@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
+import { APP_NOTICE } from "@/config/demo";
 
 const panels: Record<string, { image: string; title: string; text: string }> = {
   "/sign-in": {
@@ -37,9 +38,11 @@ export function AuthAside() {
       <div className="absolute inset-x-0 bottom-0 p-12 text-white">
         <h2 className="max-w-md text-4xl font-extrabold">{panel.title}</h2>
         <p className="mt-3 max-w-md text-lg text-brand-100">{panel.text}</p>
-        <p className="mt-8 flex items-center gap-2 text-sm text-brand-200">
-          <ShieldCheck className="size-4" aria-hidden /> Demo app: no real accounts or health data.
-        </p>
+        {APP_NOTICE && (
+          <p className="mt-8 flex items-center gap-2 text-sm text-brand-200">
+            <ShieldCheck className="size-4" aria-hidden /> {APP_NOTICE}
+          </p>
+        )}
       </div>
     </aside>
   );

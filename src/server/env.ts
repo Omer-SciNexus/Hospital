@@ -19,6 +19,13 @@ const schema = z.object({
   /** "true" for port 465 (TLS from the start). Other ports upgrade with STARTTLS. */
   SMTP_SECURE: optional(z.enum(["true", "false"])),
   MAIL_FROM: optional(z.string().trim()),
+  /**
+   * The request header that holds the visitor's IP address, set by the host's proxy.
+   * Render (Cloudflare in front): cf-connecting-ip. Unset: x-forwarded-for with one address.
+   */
+  CLIENT_IP_HEADER: optional(z.string().trim().toLowerCase().regex(/^[a-z0-9-]+$/, "must be a header name")),
+  /** Secret for the scheduled clean-up call (POST /api/cron/housekeeping). At least 32 characters. */
+  CRON_SECRET: optional(z.string().min(32, "must be at least 32 characters")),
 });
 
 export type ServerEnv = z.infer<typeof schema>;

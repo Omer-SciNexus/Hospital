@@ -56,6 +56,7 @@ services:
       args:
         NEXT_PUBLIC_DEMO_MODE: ${NEXT_PUBLIC_DEMO_MODE:-true}
         NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
+        NEXT_PUBLIC_TEST_VERSION: ${NEXT_PUBLIC_TEST_VERSION:-false}
     restart: unless-stopped
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-aurelia}:${POSTGRES_PASSWORD:-aurelia}@db:5432/${POSTGRES_DB:-aurelia}
@@ -69,6 +70,8 @@ services:
       MAIL_FROM: ${MAIL_FROM:-Aurelia Hospital <no-reply@aurelia.local>}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       TRIAGE_MODE: ${TRIAGE_MODE:-}
+      CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-}
+      CRON_SECRET: ${CRON_SECRET:-}
     ports:
       - "127.0.0.1:${APP_PORT:-3000}:3000"
     depends_on:

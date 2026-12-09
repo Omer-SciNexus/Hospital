@@ -73,8 +73,10 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Make a secret for this run only
-        run: echo "BETTER_AUTH_SECRET=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+      - name: Make secrets for this run only
+        run: |
+          echo "BETTER_AUTH_SECRET=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+          echo "CRON_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
       - run: npm ci
       - run: npm run db:deploy
       - run: npm run build
