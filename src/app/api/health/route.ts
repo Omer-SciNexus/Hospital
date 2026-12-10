@@ -26,7 +26,7 @@ export async function GET() {
   const database = await checkDatabase();
   const healthy = database === "ok" || (DEMO_MODE && database === "not_configured");
   return NextResponse.json(
-    { status: healthy ? "ok" : "error", demoMode: DEMO_MODE, database, version: process.env.APP_VERSION ?? "dev" },
+    { status: healthy ? "ok" : "error", demoMode: DEMO_MODE, database, version: process.env.APP_VERSION ?? process.env.VERCEL_GIT_COMMIT_SHA ?? "dev" },
     { status: healthy ? 200 : 503, headers: { "Cache-Control": "no-store" } },
   );
 }

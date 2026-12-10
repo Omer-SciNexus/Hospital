@@ -280,18 +280,22 @@ against PostgreSQL and Mailpit; and a Docker build of the whole stack in real mo
 
 ## Put it online for free
 
-[docs/deploy-free.md](docs/deploy-free.md) puts the real mode online with free services in
-the EU: Render (app, Frankfurt), Neon (database, Frankfurt) and Brevo (email). GitHub builds
-the image and updates Render after each merge into `master`
-(`.github/workflows/deploy.yml`), and runs the clean-up every hour
-(`.github/workflows/housekeeping.yml`). Free plans suit a test version; the hospital's
-lawyer or DPO must approve the services before real patient data.
+[docs/deploy-free.md](docs/deploy-free.md) puts the real mode online with free services:
+Vercel (app, Frankfurt region), Neon (database, Frankfurt) and Brevo (email). The demo keeps
+its own Vercel project; the real mode gets a second one from the same repository. Each merge
+into `master` goes live: Vercel's production build first applies new migrations
+(`scripts/migrate-before-build.mjs`), and GitHub runs the clean-up every hour
+(`.github/workflows/housekeeping.yml`). Vercel's free plan is for non-commercial use, so
+it suits a test version; the hospital's lawyer or DPO must approve the services before
+real patient data.
 
 Settings for any live server (see `.env.example`):
 
-- `CLIENT_IP_HEADER`: the header with the visitor's IP behind the host's proxy
-  (Render: `cf-connecting-ip`). Without it, sign-in limits can't tell visitors apart.
-- `CRON_SECRET`: lets a scheduler run the clean-up (`POST /api/cron/housekeeping`).
+- `CRON_SECRET`: lets a scheduler run the clean-up (`POST /api/cron/housekeeping`); the
+  app's own timer then stays off.
+- `MIGRATE_DATABASE_URL` (Vercel): the direct database string for migrations.
+- `CLIENT_IP_HEADER`: the header with the visitor's IP behind another proxy (Cloudflare:
+  `cf-connecting-ip`). Not needed on Vercel.
 - `NEXT_PUBLIC_TEST_VERSION=true`: a banner asks people not to enter real health information.
 
 ## Run the whole app in Docker

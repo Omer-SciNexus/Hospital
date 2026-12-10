@@ -9,8 +9,8 @@ const DAY_MS = 24 * HOUR_MS;
 /**
  * Regular clean-up: deletes accounts whose waiting time is over, removes
  * expired sessions, links and old wrong-password counters, and sends visit reminders.
- * Runs every hour inside the server (src/instrumentation.ts), and can also be
- * started by a scheduler: npm run data:housekeeping
+ * Runs every hour inside the server (src/instrumentation.ts) or, when CRON_SECRET is set,
+ * from a scheduler through POST /api/cron/housekeeping. Also: npm run data:housekeeping
  */
 export async function runHousekeeping(now = new Date()) {
   const db = getDb();
