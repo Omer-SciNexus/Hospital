@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, FileHeart, LoaderCircle, LogOut, ShieldAlert, Siren, UserPlus, Users } from "lucide-react";
+import { ArrowLeft, LoaderCircle, LogOut, ShieldAlert, Siren, UserPlus, Users } from "lucide-react";
 import { ACCESS_BASIS_LABELS, BREAK_GLASS_HOURS, BREAK_GLASS_REASONS, type AccessBasis, type BreakGlassReason } from "@/config/access";
 import { roleLabels, type AccountRole } from "@/config/roles";
 import { formatDateTime, formatDay } from "@/lib/utils";
@@ -44,6 +44,7 @@ export function ClinicalRecord({
   careTeam,
   contact,
   linked,
+  notes,
 }: {
   patient: RecordPatient;
   basis: AccessBasis;
@@ -52,6 +53,8 @@ export function ClinicalRecord({
   careTeam: { name: string; role: string; since: string; isMe: boolean }[];
   contact: ContactDetailsValues | null;
   linked: boolean;
+  /** The visit notes panel (src/components/notes/staff-notes.tsx). */
+  notes: React.ReactNode;
 }) {
   const router = useRouter();
   const { pending, error, run } = useAction();
@@ -75,12 +78,7 @@ export function ClinicalRecord({
         actions={<Badge variant={basis === "emergency" ? "red" : "green"}>{ACCESS_BASIS_LABELS[basis]}</Badge>}
       />
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
-        <Panel title="Clinical record">
-          <FileHeart className="size-8 text-primary" aria-hidden />
-          <p className="mt-3 text-sm text-muted-foreground">
-            Visit notes, results and medicines move here as each part of the system goes live. The access rules on this page already protect them.
-          </p>
-        </Panel>
+        <div className="min-w-0">{notes}</div>
         <div className="space-y-6">
           <Panel title="Under the care of">
             {departments.length === 0 ? (

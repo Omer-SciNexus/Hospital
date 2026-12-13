@@ -227,6 +227,28 @@ the hospital's time zone (`Europe/Berlin`; change `HOSPITAL_TIME_ZONE` there).
 Not built yet: video visits, booking by reception for a patient on the phone, waiting lists, and
 fees or payment.
 
+### Visit notes
+
+Doctors and nurses write notes on the patient record (`/dashboard/patients/<record>`), in four
+parts: summary, diagnosis, treatment and advice, next steps (`src/config/notes.ts`).
+
+- **Who writes and reads**: any doctor or nurse who may open the record (care team, department
+  or emergency access). A note is about a checked-in visit of the last 60 days, or about no
+  visit (for example a phone call); then it belongs to one of the author's departments.
+- **Drafts** are seen only by their author, who can change or delete them.
+- **Signing** shares the note with the patient at once, under **My visit notes**
+  (`/dashboard/records`). The patient gets an email that a note is ready, never what it says.
+  Signing needs a summary.
+- **Signed notes never change.** The database refuses any change or delete of a signed note or a
+  correction (triggers in the `visit_notes` migration). The author fixes mistakes with a dated
+  correction below the note; the patient sees it and gets an email.
+- Patients see notes only after their account is linked to their record. "Download my data"
+  includes the signed notes and corrections.
+- The audit trail has every draft save, signing, correction and deleted draft, with ids only,
+  never the text.
+
+Code: `src/server/notes/`, `src/components/notes/`, rules and form checks in `src/lib/notes/`.
+
 ## Useful commands
 
 | Command | What it does |

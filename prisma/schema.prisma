@@ -40,23 +40,26 @@ model User {
   /// The account is deleted for good after this time (src/server/privacy/deletion.ts).
   deleteAfter             DateTime? @db.Timestamptz(3)
 
-  sessions        Session[]
-  accounts        Account[]
-  twoFactor       TwoFactor[]
+  sessions           Session[]
+  accounts           Account[]
+  twoFactor          TwoFactor[]
   /// The hospital record of this person, once linked with a code from reception.
-  patient         Patient?
-  careTeam        CareTeamMember[]
-  emergencyAccess EmergencyAccess[]
-  knownDevices    KnownDevice[]
-  contactDetails  ContactDetails?
+  patient            Patient?
+  careTeam           CareTeamMember[]
+  emergencyAccess    EmergencyAccess[]
+  knownDevices       KnownDevice[]
+  contactDetails     ContactDetails?
   /// Doctors only: public profile, weekly hours, days off and the visits booked with them.
-  doctorProfile   DoctorProfile?
-  doctorPhoto     DoctorPhoto?
-  weeklyHours     WeeklyHours[]
-  daysOff         DaysOff[]
-  doctorVisits    Appointment[]     @relation("DoctorVisits")
+  doctorProfile      DoctorProfile?
+  doctorPhoto        DoctorPhoto?
+  weeklyHours        WeeklyHours[]
+  daysOff            DaysOff[]
+  doctorVisits       Appointment[]         @relation("DoctorVisits")
   /// Patients: the visits they booked with this account.
-  bookedVisits    Appointment[]     @relation("PatientVisits")
+  bookedVisits       Appointment[]         @relation("PatientVisits")
+  /// Doctors and nurses: the visit notes and corrections they wrote.
+  notesWritten       VisitNote[]
+  correctionsWritten VisitNoteCorrection[]
 
   @@map("users")
 }
@@ -122,6 +125,7 @@ model Patient {
   careTeam        CareTeamMember[]
   emergencyAccess EmergencyAccess[]
   appointments    Appointment[]
+  visitNotes      VisitNote[]
 
   @@index([familyName, birthDate])
   @@map("patients")
@@ -411,38 +415,39 @@ model DaysOff {
 /// doctor or one patient account (exclusion constraints in the migration SQL; Prisma cannot
 /// describe them here).
 model Appointment {
-  id             String    @id @default(uuid(7)) @db.Uuid
+  id             String      @id @default(uuid(7)) @db.Uuid
   /// Short reference patients can quote on the phone, for example "K7P2-QX4M".
-  ref            String    @unique
+  ref            String      @unique
   doctorId       String
-  doctor         User      @relation("DoctorVisits", fields: [doctorId], references: [id], onDelete: Restrict)
+  doctor         User        @relation("DoctorVisits", fields: [doctorId], references: [id], onDelete: Restrict)
   /// The patient's online account. Null after the account is deleted.
   userId         String?
-  user           User?     @relation("PatientVisits", fields: [userId], references: [id], onDelete: SetNull)
+  user           User?       @relation("PatientVisits", fields: [userId], references: [id], onDelete: SetNull)
   /// The hospital record, once the account is linked to one.
-  patientId      String?   @db.Uuid
-  patient        Patient?  @relation(fields: [patientId], references: [id], onDelete: SetNull)
+  patientId      String?     @db.Uuid
+  patient        Patient?    @relation(fields: [patientId], references: [id], onDelete: SetNull)
   /// Department slug (src/config/departments.ts).
   department     String
-  startsAt       DateTime  @db.Timestamptz(3)
-  endsAt         DateTime  @db.Timestamptz(3)
+  startsAt       DateTime    @db.Timestamptz(3)
+  endsAt         DateTime    @db.Timestamptz(3)
   /// booked, checked_in, no_show, cancelled
-  status         String    @default("booked")
+  status         String      @default("booked")
   /// Optional, in the patient's words. Seen by the doctor and reception only.
-  reason         String    @default("")
+  reason         String      @default("")
   bookedById     String
-  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
-  cancelledAt    DateTime? @db.Timestamptz(3)
+  createdAt      DateTime    @default(now()) @db.Timestamptz(3)
+  cancelledAt    DateTime?   @db.Timestamptz(3)
   /// patient, doctor, reception, admin, account_deleted
   cancelledBy    String?
   cancelledById  String?
   /// Staff only; shown to the patient in the email.
   cancelReason   String?
   /// The visit this one replaced when the patient moved it.
-  movedFromId    String?   @db.Uuid
-  reminderSentAt DateTime? @db.Timestamptz(3)
-  checkedInAt    DateTime? @db.Timestamptz(3)
+  movedFromId    String?     @db.Uuid
+  reminderSentAt DateTime?   @db.Timestamptz(3)
+  checkedInAt    DateTime?   @db.Timestamptz(3)
   checkedInById  String?
+  notes          VisitNote[]
 
   @@index([doctorId, startsAt])
   @@index([userId, startsAt])
@@ -450,4 +455,51 @@ model Appointment {
   @@index([status, startsAt])
   @@index([department, startsAt])
   @@map("appointments")
+}
+
+/// A note a doctor or nurse writes about a patient, usually after a visit. A draft is seen
+/// only by its author. Once signed, the patient sees it and it never changes: the database
+/// refuses updates and deletes of signed notes (trigger in the visit_notes migration).
+/// Mistakes are fixed with a dated correction below the note.
+model VisitNote {
+  id            String                @id @default(uuid(7)) @db.Uuid
+  patientId     String                @db.Uuid
+  patient       Patient               @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  /// The checked-in visit this note is about. Notes can also be written without a visit.
+  appointmentId String?               @db.Uuid
+  appointment   Appointment?          @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  authorId      String
+  author        User                  @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  /// doctor or nurse, when the note was written.
+  authorRole    String
+  /// Department slug (src/config/departments.ts): the visit's, or one of the author's.
+  department    String?
+  summary       String                @default("")
+  diagnosis     String                @default("")
+  treatment     String                @default("")
+  nextSteps     String                @default("")
+  createdAt     DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime              @updatedAt @db.Timestamptz(3)
+  /// Null while it is a draft.
+  signedAt      DateTime?             @db.Timestamptz(3)
+  corrections   VisitNoteCorrection[]
+
+  @@index([patientId, signedAt])
+  @@index([authorId, signedAt])
+  @@index([appointmentId])
+  @@map("visit_notes")
+}
+
+/// A dated correction under a signed note, by the note's author. Never changed or deleted.
+model VisitNoteCorrection {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  noteId    String    @db.Uuid
+  note      VisitNote @relation(fields: [noteId], references: [id], onDelete: Restrict)
+  authorId  String
+  author    User      @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  text      String
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([noteId, createdAt])
+  @@map("visit_note_corrections")
 }
