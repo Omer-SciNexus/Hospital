@@ -45,6 +45,7 @@ export function ClinicalRecord({
   contact,
   linked,
   notes,
+  messages,
 }: {
   patient: RecordPatient;
   basis: AccessBasis;
@@ -55,6 +56,8 @@ export function ClinicalRecord({
   linked: boolean;
   /** The visit notes panel (src/components/notes/staff-notes.tsx). */
   notes: React.ReactNode;
+  /** The messages panel (src/components/messages/record-messages.tsx). */
+  messages: React.ReactNode;
 }) {
   const router = useRouter();
   const { pending, error, run } = useAction();
@@ -127,6 +130,7 @@ export function ClinicalRecord({
               <p className="mt-2 text-xs text-muted-foreground">Join when you treat this patient. You keep access after the department&apos;s care ends, until you leave.</p>
             )}
           </Panel>
+          {messages}
           <ContactPanel contact={contact} linked={linked} />
         </div>
       </div>
