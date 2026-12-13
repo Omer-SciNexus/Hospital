@@ -40,6 +40,7 @@ const sections: { title: string; body: string[] }[] = [
       "Only the staff who care for you. Every time someone opens your record, we log who did it and when.",
       "Reception and the doctors and nurses caring for you can see your contact details.",
       "Your visits, and the reason you gave, are seen by the doctor you booked and by reception. Our emails about visits give only the date, time and reference, never the doctor or department.",
+      "Visit notes are written by the doctors and nurses caring for you. You can read each note under My visit notes as soon as it is signed. A signed note is never changed or deleted; if something was wrong, a dated correction is added below it. Our email only tells you that a note is ready, never what it says.",
       "Under Privacy & my data you can see when your record was opened, by which role and department, and why.",
       "We do not sell your data and we do not use it for advertising.",
     ],

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 import { RoleGate } from "@/components/dashboard/role-gate";
 import { PatientChart } from "@/components/dashboard/clinical/chart/patient-chart";
+import { StaffNotes } from "@/components/notes/staff-notes";
 import { BreakGlass, ClinicalRecord } from "@/components/patients/clinical-record";
 import { CLINICAL_ROLES, clinicalRoleOf } from "@/config/access";
 import { DEMO_MODE } from "@/config/demo";
@@ -11,6 +12,7 @@ import { getClinicalPatient } from "@/data/clinical";
 import { audit } from "@/server/audit";
 import { contactValues } from "@/server/privacy/profile";
 import { getDb } from "@/server/db";
+import { listNotesForStaff, noteVisitChoices } from "@/server/notes/notes";
 import { getPatientAccess } from "@/server/patients/access";
 import { requireAnyRole } from "@/server/session";
 
@@ -21,7 +23,9 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return { title: getClinicalPatient(id)?.name ?? "Patient chart" };
 }
 
-export default async function Page({ params }: { params: Promise<{ id: string }> }) {
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ visit?: string }> };
+
+export default async function Page({ params, searchParams }: Props) {
   const { id } = await params;
   if (DEMO_MODE) {
     return (
@@ -48,7 +52,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     return <BreakGlass patient={shown} />;
   }
 
-  const [departments, careTeam, contact] = await Promise.all([
+  const [departments, careTeam, contact, notes, visits] = await Promise.all([
     db.departmentCare.findMany({ where: { patientId: patient.id, endedAt: null }, select: { department: true, startedAt: true }, orderBy: { startedAt: "asc" } }),
     db.careTeamMember.findMany({
       where: { patientId: patient.id, endedAt: null },
@@ -56,7 +60,13 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       orderBy: { addedAt: "asc" },
     }),
     db.patient.findUnique({ where: { id: patient.id }, select: { userId: true, user: { select: { contactDetails: true } } } }),
+    listNotesForStaff(user.id, patient.id),
+    noteVisitChoices(patient.id),
   ]);
+  // A new note starts on the visit asked for in the link, or else on my latest visit without a note of mine.
+  const asked = (await searchParams).visit;
+  const defaultVisitId =
+    visits.find((v) => v.id === asked)?.id ?? visits.find((v) => v.doctorId === user.id && !notes.some((n) => n.isMine && n.appointmentId === v.id))?.id ?? null;
   await audit({
     action: "patient.record_viewed",
     actorId: user.id,
@@ -80,6 +90,15 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       contact={contactValues(contact?.user?.contactDetails)}
       linked={!!contact?.userId}
       careTeam={careTeam.map((m) => ({ name: m.user.name, role: m.role, since: m.addedAt.toISOString(), isMe: m.userId === user.id }))}
+      notes={
+        <StaffNotes
+          patientId={patient.id}
+          notes={notes}
+          visits={visits}
+          myDepartments={viewer.departments.map((slug) => ({ slug, name: departmentsBySlug[slug]?.name ?? slug }))}
+          defaultVisitId={defaultVisitId}
+        />
+      }
     />
   );
 }
