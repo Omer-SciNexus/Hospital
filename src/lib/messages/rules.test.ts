@@ -41,6 +41,7 @@ describe("staffCanRead", () => {
 describe("waitsForAnswer", () => {
   it("open, and the patient wrote last", () => {
     expect(waitsForAnswer({ closedAt: null, lastAuthorRole: "patient" })).toBe(true);
+    expect(waitsForAnswer({ closedAt: null, lastAuthorRole: "family" })).toBe(true);
     expect(waitsForAnswer({ closedAt: null, lastAuthorRole: "nurse" })).toBe(false);
     expect(waitsForAnswer({ closedAt: new Date(), lastAuthorRole: "patient" })).toBe(false);
   });

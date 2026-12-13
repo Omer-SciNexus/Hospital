@@ -64,6 +64,9 @@ model User {
   conversationsStarted Conversation[]
   messagesWritten      Message[]
   conversationReads    ConversationRead[]
+  /// Family access: records this person may see for someone else, and access they gave.
+  familyAccessHeld     FamilyAccess[]        @relation("FamilyAccessHolder")
+  familyAccessGranted  FamilyAccess[]        @relation("FamilyAccessGranter")
 
   @@map("users")
 }
@@ -131,6 +134,7 @@ model Patient {
   appointments    Appointment[]
   visitNotes      VisitNote[]
   conversations   Conversation[]
+  familyAccess    FamilyAccess[]
 
   @@index([familyName, birthDate])
   @@map("patients")
@@ -567,4 +571,43 @@ model ConversationRead {
 
   @@id([conversationId, userId])
   @@map("conversation_reads")
+}
+
+/// Family access: another person's account may see a patient's record, and act for them when
+/// `level` is "act" (book and cancel visits, send messages, always shown as done by them).
+/// Starts as an invite sent by email; the person accepts it with an account using that address.
+model FamilyAccess {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  patientId       String    @db.Uuid
+  patient         Patient   @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  /// The family member's account. Null until the invite is accepted, and after that account is deleted.
+  userId          String?
+  user            User?     @relation("FamilyAccessHolder", fields: [userId], references: [id], onDelete: SetNull)
+  /// view or act.
+  level           String
+  /// parent, guardian, partner, child, carer, other (src/config/family.ts).
+  relation        String
+  /// patient (invited online) or reception (after checking ID and proof).
+  grantedBy       String
+  grantedById     String?
+  granter         User?     @relation("FamilyAccessGranter", fields: [grantedById], references: [id], onDelete: SetNull)
+  /// Reception only: the proof of the relationship that was checked.
+  proof           String?
+  /// Where the invite was sent, in lower case. Only this address can accept it.
+  inviteEmail     String
+  /// SHA-256 of the invite link's secret. Cleared when accepted or ended.
+  tokenHash       String?   @unique
+  inviteExpiresAt DateTime? @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  acceptedAt      DateTime? @db.Timestamptz(3)
+  /// A parent's access to a child's record ends on the child's 16th birthday.
+  endsAt          DateTime? @db.Timestamptz(3)
+  endedAt         DateTime? @db.Timestamptz(3)
+  /// patient, reception, family_member, account_deleted
+  endedBy         String?
+  endedById       String?
+
+  @@index([patientId, endedAt])
+  @@index([userId, endedAt])
+  @@map("family_access")
 }

@@ -7,6 +7,7 @@ import { getDb } from "../db";
 
 const cancelledByLabels: Record<string, string> = {
   patient: "Cancelled by you",
+  family: "Cancelled by a family member",
   doctor: "Cancelled by the hospital",
   reception: "Cancelled by the hospital",
   admin: "Cancelled by the hospital",

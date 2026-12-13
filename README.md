@@ -274,6 +274,29 @@ Text messages between a patient and a department (`/dashboard/messages`, rules i
 
 Code: `src/server/messages/`, `src/components/messages/`, rules in `src/lib/messages/`.
 
+### Family access
+
+A family member or carer can see a patient's record, and act for them if the patient allows it
+(`/dashboard/family`, rules in `src/config/family.ts`).
+
+- **Two levels**, chosen per person: "see only" (visits, visit notes, messages) or "see and act"
+  (also book and cancel visits and write messages; always shown as done by them, and logged).
+- **Patients invite online** (16 and older, with a linked record): an email with a link that
+  works for 7 days, only for an account with that email address. Up to 5 people per record.
+- **Reception sets it up** for children and for adults who cannot do it themselves, after
+  checking the family member's ID and the proof (birth certificate, court order, power of
+  attorney). For a child under 16 it ends by itself on the 16th birthday.
+- **Ending**: the patient (for access they gave), reception, or the family member themselves.
+  When the patient deletes their account, the access they gave ends; access set up by
+  reception stays with the record. A deleted family member's access ends.
+- **Booking for someone**: the doctor's page asks "Who is the visit for?". The visit goes on the
+  person's record (and their account, if they have one); both get an email. Moving is not
+  offered: cancel and book again.
+- **Transparency**: the patient sees who has access, since when, and when each person last
+  opened the record. The data download lists it too. Emails never contain health details.
+
+Code: `src/server/family/`, `src/components/family/`, rules in `src/lib/family/`.
+
 ## Useful commands
 
 | Command | What it does |

@@ -10,9 +10,10 @@ import { isFreeStart, patientCanChange } from "@/lib/booking/slots";
 import { zonedParts } from "@/lib/booking/time";
 import { audit } from "../audit";
 import { getDb } from "../db";
-import { visitBooked, visitCancelled, visitMoved, type Email } from "../emails";
+import { visitBooked, visitBookedForFamily, visitCancelled, visitMoved, type Email } from "../emails";
 import { serverEnv } from "../env";
 import { sendEmail } from "../mail";
+import { familyUrl, myAccess } from "../family/family";
 import { requireSession, type SignedIn } from "../session";
 import { activeDoctor, loadSlotRules } from "./doctors";
 import { newVisitRef, overlapRefused, uniqueTaken, visitInfo } from "./visits";
@@ -54,7 +55,7 @@ export async function bookVisit(input: BookingInput): Promise<Booked> {
   if (!user.emailVerified) return { ok: false, error: "Please confirm your email address first." };
   const parsed = bookingSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Please check the form" };
-  const { doctorSlug, department, reason, moveId } = parsed.data;
+  const { doctorSlug, department, reason, moveId, forAccess } = parsed.data;
   const start = new Date(parsed.data.start);
 
   const db = getDb();
@@ -66,6 +67,11 @@ export async function bookVisit(input: BookingInput): Promise<Booked> {
   if (!profile) return { ok: false, error: "This doctor is not taking online bookings right now." };
   if (!profile.user.departments.includes(department)) return { ok: false, error: "Please choose one of the doctor's departments." };
 
+  // Booking for a family member: the visit belongs to their record (and their account, if they have one).
+  const family = forAccess ? await myAccess(user.id, forAccess) : null;
+  if (forAccess && (!family || family.level !== "act")) return { ok: false, error: "You can't book for this person. Their family access may have ended." };
+  if (family && moveId) return { ok: false, error: "To change a family member's visit, cancel it and book a new time." };
+
   const now = new Date();
   const old = moveId
     ? await db.appointment.findFirst({ where: { id: moveId, userId: user.id, status: "booked" }, select: { id: true, ref: true, startsAt: true, doctorId: true, reason: true } })
@@ -74,15 +80,30 @@ export async function bookVisit(input: BookingInput): Promise<Booked> {
     if (!old) return { ok: false, error: "We could not find that visit. It may have been cancelled." };
     if (!patientCanChange(old.startsAt, now)) return { ok: false, error: `Visits can be moved online until ${PATIENT_CHANGE_HOURS} hours before. Please call us.` };
   } else {
-    const upcoming = await db.appointment.count({ where: { userId: user.id, status: "booked", startsAt: { gt: now } } });
-    if (upcoming >= MAX_UPCOMING_VISITS) return { ok: false, error: `You can have up to ${MAX_UPCOMING_VISITS} upcoming visits. Please cancel one first, or call us.` };
+    const upcoming = await db.appointment.count({
+      where: { ...(family ? { patientId: family.patientId } : { userId: user.id }), status: "booked", startsAt: { gt: now } },
+    });
+    if (upcoming >= MAX_UPCOMING_VISITS) return { ok: false, error: `${family ? "They" : "You"} can have up to ${MAX_UPCOMING_VISITS} upcoming visits. Please cancel one first, or call us.` };
   }
 
   const rules = await loadSlotRules(profile.userId, profile.visitMinutes, now, old?.doctorId === profile.userId ? old.id : undefined);
   if (!isFreeStart(rules, start)) return { ok: false, error: "That time is no longer free. Please choose another.", taken: true };
 
-  const record = await db.patient.findUnique({ where: { userId: user.id }, select: { id: true } });
+  const record = family ? { id: family.patientId } : await db.patient.findUnique({ where: { userId: user.id }, select: { id: true } });
   const endsAt = new Date(start.getTime() + profile.visitMinutes * 60_000);
+  const owner = family ? family.patient.userId : user.id;
+  if (family) {
+    // The database stops two visits at once per account; a child without an account is checked here.
+    const clash = await db.appointment.count({
+      where: {
+        OR: [{ patientId: family.patientId }, ...(owner ? [{ userId: owner }] : [])],
+        status: { in: ["booked", "checked_in"] },
+        startsAt: { lt: endsAt },
+        endsAt: { gt: start },
+      },
+    });
+    if (clash) return { ok: false, error: "They already have a visit at that time." };
+  }
 
   for (let attempt = 0; ; attempt++) {
     const ref = newVisitRef();
@@ -99,7 +120,7 @@ export async function bookVisit(input: BookingInput): Promise<Booked> {
           data: {
             ref,
             doctorId: profile.userId,
-            userId: user.id,
+            userId: owner,
             patientId: record?.id ?? null,
             department,
             startsAt: start,
@@ -116,20 +137,27 @@ export async function bookVisit(input: BookingInput): Promise<Booked> {
       await audit({
         action: old ? "appointment.moved" : "appointment.booked",
         actorId: user.id,
-        actorRole: "patient",
+        actorRole: family ? "family" : "patient",
         targetType: "appointment",
         targetId: created.id,
-        details: { doctorId: profile.userId, department, ...(old ? { movedFromId: old.id } : {}) },
+        details: { doctorId: profile.userId, department, ...(old ? { movedFromId: old.id } : {}), ...(family ? { accessId: family.id } : {}) },
       });
-      const email = old ? visitMoved(user.name, visitInfo(old), visitInfo(created), myVisitsUrl()) : visitBooked(user.name, visitInfo(created), PATIENT_CHANGE_HOURS, myVisitsUrl());
-      mailLater(user.email, email);
+      if (family) {
+        mailLater(user.email, visitBookedForFamily(user.name, visitInfo(created), familyUrl(`/${family.id}`)));
+        const person = owner ? await db.user.findUnique({ where: { id: owner }, select: { name: true, email: true } }) : null;
+        if (person) mailLater(person.email, visitBooked(person.name, visitInfo(created), PATIENT_CHANGE_HOURS, myVisitsUrl()));
+        revalidatePath(`/dashboard/family/${family.id}`);
+      } else {
+        const email = old ? visitMoved(user.name, visitInfo(old), visitInfo(created), myVisitsUrl()) : visitBooked(user.name, visitInfo(created), PATIENT_CHANGE_HOURS, myVisitsUrl());
+        mailLater(user.email, email);
+      }
       refresh(doctorSlug);
       return { ok: true, ref: created.ref, id: created.id };
     } catch (error) {
       if (error instanceof Error && error.message === "MOVE_GONE") return { ok: false, error: "We could not find that visit. It may have been cancelled." };
       const overlap = overlapRefused(error);
       if (overlap === "doctor") return { ok: false, error: "Someone booked that time a moment ago. Please choose another.", taken: true };
-      if (overlap === "patient") return { ok: false, error: "You already have a visit at that time." };
+      if (overlap === "patient") return { ok: false, error: family ? "They already have a visit at that time." : "You already have a visit at that time." };
       if (uniqueTaken(error) && attempt < 3) continue; // reference already used: make a new one
       throw error;
     }

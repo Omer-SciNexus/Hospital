@@ -89,6 +89,7 @@ export default async function MessagesPage({ searchParams }: Props) {
     );
   }
 
+  if (actor.kind !== "staff") notFound();
   const asked = (await searchParams).show;
   const show = FILTERS.find((f) => f.key === asked) ?? FILTERS[0];
   const rows = await listConversations(actor, show.key);

@@ -12,7 +12,18 @@ import { Input, Label, NativeSelect, Textarea } from "@/components/ui/form-contr
  * Starts a conversation with a department. Patients choose from the departments that care for
  * them or saw them; staff (with `patientId`) choose from their own departments.
  */
-export function NewConversationForm({ departments, patientId, note }: { departments: { slug: string; name: string }[]; patientId?: string; note?: string }) {
+export function NewConversationForm({
+  departments,
+  patientId,
+  forAccess,
+  note,
+}: {
+  departments: { slug: string; name: string }[];
+  patientId?: string;
+  /** A family member writing for someone: their family access id. */
+  forAccess?: string;
+  note?: string;
+}) {
   const [department, setDepartment] = useState(departments.length === 1 ? departments[0].slug : "");
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
@@ -29,7 +40,7 @@ export function NewConversationForm({ departments, patientId, note }: { departme
         setError("");
         start(async () => {
           // On success the server opens the new conversation; only a refusal comes back.
-          const result = await startMessage({ patientId, department, subject, body });
+          const result = await startMessage({ patientId, forAccess, department, subject, body });
           if (!result) return;
           setError(result.error);
         });

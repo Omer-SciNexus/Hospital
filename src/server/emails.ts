@@ -384,3 +384,72 @@ export function messageReceived(name: string, url: string): Email {
     }),
   };
 }
+
+/* ------------------------------------------------------------------ family access
+ * Never anything about the patient's health. The invite names who invited, so the person
+ * knows it is expected; the link works only for an account with this email address.
+ */
+
+export function familyInvite(invitedBy: string | null, url: string, days: number): Email {
+  return {
+    subject: `You are invited to family access at ${site.name}`,
+    ...build({
+      name: "",
+      intro: [
+        invitedBy
+          ? `${invitedBy} invited you to see their patient record at ${site.name}, as a family member or carer.`
+          : `Our reception set up family access for you to a patient's record at ${site.name}, as you agreed at the desk.`,
+        "Sign in with this email address (or create an account with it first), then open the link to accept.",
+      ],
+      button: { label: "Accept family access", url },
+      after: [`The link works for ${days} days and only for an account with this email address. If you did not expect this, you can ignore this email.`],
+    }),
+  };
+}
+
+export function familyAccepted(name: string, url: string): Email {
+  return {
+    subject: `Someone accepted your family access invite at ${site.name}`,
+    ...build({
+      name,
+      intro: ["The person you invited accepted family access to your record. You can see who has access, and end it at any time."],
+      button: { label: "See family access", url },
+      after: [`If you did not invite anyone, end the access now and call us on ${site.phone}.`],
+    }),
+  };
+}
+
+export function familyEnded(name: string): Email {
+  return {
+    subject: `Your family access at ${site.name} has ended`,
+    ...build({
+      name,
+      intro: ["Your access to a family member's patient record has ended. You no longer see their visits, notes or messages."],
+      after: [`Questions? Call us on ${site.phone}.`],
+    }),
+  };
+}
+
+export function visitBookedForFamily(name: string, visit: VisitInfo, url: string): Email {
+  return {
+    subject: `You booked a visit at ${site.name} for a family member`,
+    ...build({
+      name,
+      intro: ["You booked a visit for a family member.", ...visitLines(visit)],
+      button: { label: "See family access", url },
+      after: [`To change it, cancel it and book a new time, or call us on ${site.phone}.`],
+    }),
+  };
+}
+
+export function visitCancelledForFamily(name: string, visit: VisitInfo, url: string): Email {
+  return {
+    subject: `You cancelled a visit at ${site.name} for a family member`,
+    ...build({
+      name,
+      intro: ["You cancelled a visit for a family member.", ...visitLines(visit)],
+      button: { label: "See family access", url },
+      after: [`If you did not do this, call us on ${site.phone}.`],
+    }),
+  };
+}

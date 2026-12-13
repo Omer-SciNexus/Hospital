@@ -1,13 +1,14 @@
 import "server-only";
 import { clinicalRoleOf, type ClinicalRole } from "@/config/access";
 import { departmentsBySlug } from "@/config/departments";
-import { MESSAGE_VISIT_DAYS, PATIENT_CONVERSATIONS_PER_DAY, PATIENT_MESSAGES_PER_HOUR, type MessageRole } from "@/config/messages";
+import { MESSAGE_VISIT_DAYS, PATIENT_CONVERSATIONS_PER_DAY, PATIENT_MESSAGES_PER_HOUR, PATIENT_SIDE, type MessageRole } from "@/config/messages";
 import { roleLabels, type AccountRole } from "@/config/roles";
 import { isUnread, patientDepartments, staffCanRead, waitsForAnswer } from "@/lib/messages/rules";
 import type { ConversationRow, ConversationView } from "@/lib/messages/types";
 import { audit } from "../audit";
 import { getDb } from "../db";
 import { hospitalTime } from "../hospital-time";
+import { activeAccess, myAccess } from "../family/family";
 import { getPatientAccess, type Viewer } from "../patients/access";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -20,6 +21,7 @@ const VIEW_LOG_GAP_MS = 30 * 60 * 1000;
  */
 export type MessageActor =
   | { kind: "patient"; userId: string; patientId: string }
+  | { kind: "family"; userId: string; patientId: string; accessId: string; canAct: boolean }
   | { kind: "staff"; userId: string; role: ClinicalRole; viewer: Viewer };
 
 export type MessageError = "NOT_ALLOWED" | "NO_RECORD" | "DEPARTMENT" | "NO_ACCESS" | "NOT_LINKED" | "TOO_MANY" | "NOT_FOUND";
@@ -35,7 +37,27 @@ export async function messageActor(user: { id: string; roles?: string[] | null; 
 }
 
 const departmentName = (slug: string) => departmentsBySlug[slug]?.name ?? slug;
-const roleOf = (a: MessageActor): MessageRole => (a.kind === "patient" ? "patient" : a.role);
+const roleOf = (a: MessageActor): MessageRole => (a.kind === "staff" ? a.role : a.kind);
+
+/** A family member acting through one of their accesses (by its id), if it works right now. */
+export async function familyActor(userId: string, accessId: string): Promise<MessageActor | null> {
+  const access = await myAccess(userId, accessId);
+  return access ? { kind: "family", userId, patientId: access.patientId, accessId: access.id, canAct: access.level === "act" } : null;
+}
+
+/**
+ * How this person takes part in one conversation: as the patient, as staff of the
+ * department, or as a family member of the patient. Null when they may not see it.
+ */
+export async function actorForConversation(user: { id: string; roles?: string[] | null; departments?: string[] | null }, conversationId: string): Promise<MessageActor | null> {
+  const c = await getDb().conversation.findUnique({ where: { id: conversationId }, select: { patientId: true, department: true } });
+  if (!c) return null;
+  const own = await messageActor(user);
+  if (own && mayRead(own, c)) return own;
+  if (!(user.roles ?? []).includes("patient")) return null;
+  const access = await activeAccess(user.id, c.patientId);
+  return access ? { kind: "family", userId: user.id, patientId: access.patientId, accessId: access.id, canAct: access.level === "act" } : null;
+}
 
 /* ------------------------------------------------------------------ reading */
 
@@ -75,10 +97,10 @@ export type StaffFilter = "waiting" | "open" | "closed";
 
 /** The patient's own conversations, or the conversations of a staff member's departments. */
 export async function listConversations(actor: MessageActor, filter: StaffFilter = "waiting"): Promise<ConversationRow[]> {
-  if (actor.kind === "patient") return toRows(actor.userId, await findRows({ patientId: actor.patientId }), false);
+  if (actor.kind !== "staff") return toRows(actor.userId, await findRows({ patientId: actor.patientId }), false);
   const departments = { department: { in: actor.viewer.departments } };
   const where =
-    filter === "waiting" ? { ...departments, closedAt: null, lastAuthorRole: "patient" } : filter === "open" ? { ...departments, closedAt: null } : { ...departments, closedAt: { not: null } };
+    filter === "waiting" ? { ...departments, closedAt: null, lastAuthorRole: { in: [...PATIENT_SIDE] } } : filter === "open" ? { ...departments, closedAt: null } : { ...departments, closedAt: { not: null } };
   return toRows(actor.userId, await findRows(where), true);
 }
 
@@ -90,12 +112,12 @@ export async function listConversationsForRecord(actor: MessageActor & { kind: "
 /** How many conversations wait for an answer in a staff member's departments. */
 export async function waitingCount(actor: MessageActor & { kind: "staff" }) {
   if (!actor.viewer.departments.length) return 0;
-  return getDb().conversation.count({ where: { department: { in: actor.viewer.departments }, closedAt: null, lastAuthorRole: "patient" } });
+  return getDb().conversation.count({ where: { department: { in: actor.viewer.departments }, closedAt: null, lastAuthorRole: { in: [...PATIENT_SIDE] } } });
 }
 
 /** May this person read (and answer) this conversation? */
 function mayRead(actor: MessageActor, c: { patientId: string; department: string }) {
-  return actor.kind === "patient" ? c.patientId === actor.patientId : staffCanRead(c.department, actor.viewer.departments);
+  return actor.kind === "staff" ? staffCanRead(c.department, actor.viewer.departments) : c.patientId === actor.patientId;
 }
 
 /**
@@ -131,6 +153,9 @@ export async function openConversation(actor: MessageActor, id: string): Promise
   if (actor.kind === "staff" && !seenLately) {
     await audit({ action: "message.conversation_viewed", actorId: actor.userId, actorRole: actor.role, targetType: "patient", targetId: c.patientId, details: { conversationId: c.id, department: c.department } });
   }
+  if (actor.kind === "family" && !seenLately) {
+    await audit({ action: "family.record_viewed", actorId: actor.userId, actorRole: "family", targetType: "patient", targetId: c.patientId, details: { accessId: actor.accessId, conversationId: c.id } });
+  }
 
   const patientName = `${c.patient.givenName} ${c.patient.familyName}`;
   return {
@@ -141,12 +166,15 @@ export async function openConversation(actor: MessageActor, id: string): Promise
     closed: !!c.closedAt,
     messages: c.messages.map((m) => {
       const mine = m.authorId === actor.userId;
-      const fromPatient = m.authorRole === "patient";
-      const writer = fromPatient
-        ? actor.kind === "patient"
-          ? "You"
-          : `${patientName} · Patient`
-        : `${m.author ? (m.author.doctorProfile?.displayName ?? m.author.name) : "Care team"} · ${roleLabels[m.authorRole as AccountRole] ?? m.authorRole}`;
+      const fromPatient = PATIENT_SIDE.includes(m.authorRole);
+      const writer =
+        m.authorRole === "patient"
+          ? actor.kind === "patient"
+            ? "You"
+            : `${patientName} · Patient`
+          : m.authorRole === "family"
+            ? `${m.author?.name ?? "A family member"} · Family member`
+            : `${m.author ? (m.author.doctorProfile?.displayName ?? m.author.name) : "Care team"} · ${roleLabels[m.authorRole as AccountRole] ?? m.authorRole}`;
       return { id: m.id, author: mine ? "You" : writer, mine, fromPatient, when: hospitalTime(m.createdAt), body: m.body };
     }),
   };
@@ -168,14 +196,18 @@ export async function departmentsForPatient(patientId: string) {
   return patientDepartments({ care: care.map((c) => c.department), visits: visits.map((v) => v.department) });
 }
 
-/** The account that reads this record's messages, if it can get email. */
-async function patientToTell(patientId: string) {
-  const record = await getDb().patient.findUnique({
-    where: { id: patientId },
-    select: { user: { select: { name: true, email: true, emailVerified: true, deletionRequestedAt: true } } },
-  });
-  const user = record?.user;
-  return user && user.emailVerified && !user.deletionRequestedAt ? { name: user.name, email: user.email } : null;
+/** Who reads this record's messages: the patient's own account and everyone with family access to it. */
+async function peopleToTell(patientId: string): Promise<Tell[]> {
+  const db = getDb();
+  const now = new Date();
+  const person = { select: { name: true, email: true, emailVerified: true, deletionRequestedAt: true } } as const;
+  const [record, family] = await Promise.all([
+    db.patient.findUnique({ where: { id: patientId }, select: { user: person } }),
+    db.familyAccess.findMany({ where: { patientId, acceptedAt: { not: null }, endedAt: null, OR: [{ endsAt: null }, { endsAt: { gt: now } }] }, select: { user: person } }),
+  ]);
+  return [record?.user, ...family.map((f) => f.user)]
+    .filter((u): u is NonNullable<typeof u> => !!u && u.emailVerified && !u.deletionRequestedAt)
+    .map((u) => ({ name: u.name, email: u.email }));
 }
 
 async function patientTooBusy(userId: string, newConversation: boolean) {
@@ -188,8 +220,8 @@ async function patientTooBusy(userId: string, newConversation: boolean) {
   return messages >= PATIENT_MESSAGES_PER_HOUR || conversations >= PATIENT_CONVERSATIONS_PER_DAY;
 }
 
-type Tell = { name: string; email: string } | null;
-export type StartResult = { ok: true; id: string; tell: Tell } | { ok: false; error: MessageError };
+type Tell = { name: string; email: string };
+export type StartResult = { ok: true; id: string; tell: Tell[] } | { ok: false; error: MessageError };
 
 /**
  * Starts a conversation with its first message.
@@ -199,7 +231,8 @@ export type StartResult = { ok: true; id: string; tell: Tell } | { ok: false; er
 export async function startConversation(actor: MessageActor, input: { patientId?: string; department: string; subject: string; body: string }): Promise<StartResult> {
   const db = getDb();
   let patientId: string;
-  if (actor.kind === "patient") {
+  if (actor.kind !== "staff") {
+    if (actor.kind === "family" && !actor.canAct) return { ok: false, error: "NOT_ALLOWED" };
     patientId = actor.patientId;
     if (!(await departmentsForPatient(patientId)).includes(input.department)) return { ok: false, error: "DEPARTMENT" };
     if (await patientTooBusy(actor.userId, true)) return { ok: false, error: "TOO_MANY" };
@@ -229,19 +262,20 @@ export async function startConversation(actor: MessageActor, input: { patientId?
     actorRole: role,
     targetType: "patient",
     targetId: patientId,
-    details: { conversationId: conversation.id, department: input.department },
+    details: { conversationId: conversation.id, department: input.department, ...(actor.kind === "family" ? { accessId: actor.accessId } : {}) },
   });
-  return { ok: true, id: conversation.id, tell: actor.kind === "staff" ? await patientToTell(patientId) : null };
+  return { ok: true, id: conversation.id, tell: actor.kind === "staff" ? await peopleToTell(patientId) : [] };
 }
 
-export type ReplyResult = { ok: true; tell: Tell } | { ok: false; error: MessageError };
+export type ReplyResult = { ok: true; tell: Tell[] } | { ok: false; error: MessageError };
 
 /** Adds a message. A closed conversation opens again. Staff answers are emailed to the patient (without the text). */
 export async function reply(actor: MessageActor, conversationId: string, body: string): Promise<ReplyResult> {
   const db = getDb();
   const c = await db.conversation.findUnique({ where: { id: conversationId }, select: { id: true, patientId: true, department: true } });
   if (!c || !mayRead(actor, c)) return { ok: false, error: "NOT_FOUND" };
-  if (actor.kind === "patient" && (await patientTooBusy(actor.userId, false))) return { ok: false, error: "TOO_MANY" };
+  if (actor.kind === "family" && !actor.canAct) return { ok: false, error: "NOT_ALLOWED" };
+  if (actor.kind !== "staff" && (await patientTooBusy(actor.userId, false))) return { ok: false, error: "TOO_MANY" };
 
   const role = roleOf(actor);
   const now = new Date();
@@ -250,8 +284,15 @@ export async function reply(actor: MessageActor, conversationId: string, body: s
     db.conversation.update({ where: { id: c.id }, data: { lastMessageAt: now, lastAuthorRole: role, closedAt: null, closedById: null } }),
     db.conversationRead.upsert({ where: { conversationId_userId: { conversationId: c.id, userId: actor.userId } }, create: { conversationId: c.id, userId: actor.userId, readAt: now }, update: { readAt: now } }),
   ]);
-  await audit({ action: "message.sent", actorId: actor.userId, actorRole: role, targetType: "patient", targetId: c.patientId, details: { conversationId: c.id } });
-  return { ok: true, tell: actor.kind === "staff" ? await patientToTell(c.patientId) : null };
+  await audit({
+    action: "message.sent",
+    actorId: actor.userId,
+    actorRole: role,
+    targetType: "patient",
+    targetId: c.patientId,
+    details: { conversationId: c.id, ...(actor.kind === "family" ? { accessId: actor.accessId } : {}) },
+  });
+  return { ok: true, tell: actor.kind === "staff" ? await peopleToTell(c.patientId) : [] };
 }
 
 /** Staff mark a conversation as done. It opens again when anyone writes. */
@@ -287,7 +328,12 @@ export async function exportConversations(patientId: string) {
     started: c.createdAt,
     markedDone: c.closedAt,
     messages: c.messages.map((m) => ({
-      from: m.authorRole === "patient" ? "You" : `${m.author ? (m.author.doctorProfile?.displayName ?? m.author.name) : "Care team"}, ${roleLabels[m.authorRole as AccountRole] ?? m.authorRole}`,
+      from:
+        m.authorRole === "patient"
+          ? "You"
+          : m.authorRole === "family"
+            ? `${m.author?.name ?? "A family member"}, family member`
+            : `${m.author ? (m.author.doctorProfile?.displayName ?? m.author.name) : "Care team"}, ${roleLabels[m.authorRole as AccountRole] ?? m.authorRole}`,
       sent: m.createdAt,
       text: m.body,
     })),
