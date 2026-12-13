@@ -368,3 +368,19 @@ export function visitNoteCorrected(name: string, url: string): Email {
     }),
   };
 }
+
+/* ------------------------------------------------------------------ secure messages
+ * Only that a message is waiting. Never the department, the subject or the text.
+ */
+
+export function messageReceived(name: string, url: string): Email {
+  return {
+    subject: `You have a new message from ${site.name}`,
+    ...build({
+      name,
+      intro: ["Your care team sent you a message. You can read it in the patient portal."],
+      button: { label: "Read my messages", url },
+      after: [`For emergencies, do not use messages: call ${site.emergencyPhone}.`],
+    }),
+  };
+}

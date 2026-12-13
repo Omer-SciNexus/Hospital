@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 import { RoleGate } from "@/components/dashboard/role-gate";
 import { PatientChart } from "@/components/dashboard/clinical/chart/patient-chart";
+import { RecordMessages } from "@/components/messages/record-messages";
 import { StaffNotes } from "@/components/notes/staff-notes";
 import { BreakGlass, ClinicalRecord } from "@/components/patients/clinical-record";
 import { CLINICAL_ROLES, clinicalRoleOf } from "@/config/access";
@@ -12,6 +13,7 @@ import { getClinicalPatient } from "@/data/clinical";
 import { audit } from "@/server/audit";
 import { contactValues } from "@/server/privacy/profile";
 import { getDb } from "@/server/db";
+import { listConversationsForRecord } from "@/server/messages/messages";
 import { listNotesForStaff, noteVisitChoices } from "@/server/notes/notes";
 import { getPatientAccess } from "@/server/patients/access";
 import { requireAnyRole } from "@/server/session";
@@ -52,7 +54,7 @@ export default async function Page({ params, searchParams }: Props) {
     return <BreakGlass patient={shown} />;
   }
 
-  const [departments, careTeam, contact, notes, visits] = await Promise.all([
+  const [departments, careTeam, contact, notes, visits, conversations] = await Promise.all([
     db.departmentCare.findMany({ where: { patientId: patient.id, endedAt: null }, select: { department: true, startedAt: true }, orderBy: { startedAt: "asc" } }),
     db.careTeamMember.findMany({
       where: { patientId: patient.id, endedAt: null },
@@ -62,6 +64,7 @@ export default async function Page({ params, searchParams }: Props) {
     db.patient.findUnique({ where: { id: patient.id }, select: { userId: true, user: { select: { contactDetails: true } } } }),
     listNotesForStaff(user.id, patient.id),
     noteVisitChoices(patient.id),
+    role ? listConversationsForRecord({ kind: "staff", userId: user.id, role, viewer }, patient.id) : Promise.resolve([]),
   ]);
   // A new note starts on the visit asked for in the link, or else on my latest visit without a note of mine.
   const asked = (await searchParams).visit;
@@ -97,6 +100,15 @@ export default async function Page({ params, searchParams }: Props) {
           visits={visits}
           myDepartments={viewer.departments.map((slug) => ({ slug, name: departmentsBySlug[slug]?.name ?? slug }))}
           defaultVisitId={defaultVisitId}
+        />
+      }
+      messages={
+        <RecordMessages
+          patientId={patient.id}
+          conversations={conversations}
+          myDepartments={viewer.departments.map((slug) => ({ slug, name: departmentsBySlug[slug]?.name ?? slug }))}
+          canStart={access.basis !== "emergency" && !!contact?.userId}
+          linked={!!contact?.userId}
         />
       }
     />

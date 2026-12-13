@@ -249,6 +249,31 @@ parts: summary, diagnosis, treatment and advice, next steps (`src/config/notes.t
 
 Code: `src/server/notes/`, `src/components/notes/`, rules and form checks in `src/lib/notes/`.
 
+### Secure messages
+
+Text messages between a patient and a department (`/dashboard/messages`, rules in
+`src/config/messages.ts`).
+
+- **Patients** need their account linked to their hospital record (ID checked at reception).
+  They write to a department that cares for them now, or that they had a visit with in the
+  last year or booked ahead. The server checks this, not only the form.
+- **Doctors and nurses** see a department inbox: "Waiting for answer", "All open" and "Done".
+  Every doctor and nurse of the department can read and answer; other departments cannot open
+  the conversation. They can also write to a patient from the record (care team or department
+  access, not emergency access), when the patient has a linked account.
+- **Emails** to the patient say only that a message is waiting, never the department, subject or
+  text. Staff are not emailed; the inbox shows what waits. An open conversation looks for new
+  messages every 30 seconds.
+- **"Mark as done"** closes a conversation; anyone writing opens it again.
+- **Messages never change.** The database refuses any change or delete (trigger in the
+  `secure_messages` migration). When a patient's online account is deleted, the messages stay
+  with the hospital record; only the link to the account is cleared.
+- Limits per patient: 20 messages an hour and 5 new conversations a day.
+- "Download my data" includes all conversations. The audit trail logs starts, messages, staff
+  views (once per half hour) and "done", with ids only, never the text.
+
+Code: `src/server/messages/`, `src/components/messages/`, rules in `src/lib/messages/`.
+
 ## Useful commands
 
 | Command | What it does |
