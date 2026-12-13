@@ -3,6 +3,7 @@ import { site } from "@/config/site";
 import { describeDevice } from "@/lib/device";
 import { audit } from "@/server/audit";
 import { getDb } from "@/server/db";
+import { listNotesForPatient } from "@/server/notes/notes";
 import { getContactDetails, listRecordAccess } from "@/server/privacy/profile";
 import { getSession } from "@/server/session";
 
@@ -86,7 +87,7 @@ export async function GET() {
 
   const now = new Date();
   const data = {
-    about: `Your data from your ${site.name} online account, made on ${now.toISOString()}. Your full medical record (visit notes, results, letters) is kept by the hospital; ask our data protection officer at ${site.email} for a copy.`,
+    about: `Your data from your ${site.name} online account, made on ${now.toISOString()}. It includes the signed visit notes shared with you. The rest of your medical record (results, letters) is kept by the hospital; ask our data protection officer at ${site.email} for a copy.`,
     account: user,
     contactDetails: Object.values(contact).some(Boolean) ? contact : null,
     hospitalRecord: patient
@@ -100,6 +101,19 @@ export async function GET() {
         }
       : null,
     whoOpenedMyRecord: patient ? await listRecordAccess(patient.id) : [],
+    visitNotes: patient
+      ? (await listNotesForPatient(patient.id)).map((n) => ({
+          visit: n.visit,
+          writtenBy: `${n.author}, ${n.authorRole}`,
+          department: n.department,
+          signed: n.when,
+          summary: n.summary,
+          diagnosis: n.diagnosis,
+          treatmentAndAdvice: n.treatment,
+          nextSteps: n.nextSteps,
+          corrections: n.corrections.map((c) => ({ added: c.when, by: c.author, text: c.text })),
+        }))
+      : [],
     visits: visits.map(({ doctor, ...v }) => ({ ...v, doctor: doctor.doctorProfile?.displayName ?? doctor.name })),
     ...(doctorProfile ? { myPublicDoctorProfile: doctorProfile } : {}),
     signedIn: sessions.map((s) => ({ device: describeDevice(s.userAgent), ipAddress: s.ipAddress, signedInAt: s.createdAt, endsAt: s.expiresAt })),

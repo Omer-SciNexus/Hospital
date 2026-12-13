@@ -339,3 +339,32 @@ export function visitReminder(name: string, visit: VisitInfo, url: string): Emai
     }),
   };
 }
+
+/* ------------------------------------------------------------------ visit notes
+ * Only that something is ready. Never the doctor, department or any part of the note:
+ * email is not private enough for health details.
+ */
+
+export function visitNoteReady(name: string, url: string): Email {
+  return {
+    subject: `A new visit note from ${site.name}`,
+    ...build({
+      name,
+      intro: ["Your care team has shared a new visit note with you. You can read it in the patient portal."],
+      button: { label: "Read my visit notes", url },
+      after: [`Questions about the note? Call us on ${site.phone}.`],
+    }),
+  };
+}
+
+export function visitNoteCorrected(name: string, url: string): Email {
+  return {
+    subject: `A visit note from ${site.name} has a correction`,
+    ...build({
+      name,
+      intro: ["Your care team added a correction to one of your visit notes. You can read it in the patient portal."],
+      button: { label: "Read my visit notes", url },
+      after: [`Questions about the correction? Call us on ${site.phone}.`],
+    }),
+  };
+}
