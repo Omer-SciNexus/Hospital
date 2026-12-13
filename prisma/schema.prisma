@@ -40,26 +40,30 @@ model User {
   /// The account is deleted for good after this time (src/server/privacy/deletion.ts).
   deleteAfter             DateTime? @db.Timestamptz(3)
 
-  sessions           Session[]
-  accounts           Account[]
-  twoFactor          TwoFactor[]
+  sessions             Session[]
+  accounts             Account[]
+  twoFactor            TwoFactor[]
   /// The hospital record of this person, once linked with a code from reception.
-  patient            Patient?
-  careTeam           CareTeamMember[]
-  emergencyAccess    EmergencyAccess[]
-  knownDevices       KnownDevice[]
-  contactDetails     ContactDetails?
+  patient              Patient?
+  careTeam             CareTeamMember[]
+  emergencyAccess      EmergencyAccess[]
+  knownDevices         KnownDevice[]
+  contactDetails       ContactDetails?
   /// Doctors only: public profile, weekly hours, days off and the visits booked with them.
-  doctorProfile      DoctorProfile?
-  doctorPhoto        DoctorPhoto?
-  weeklyHours        WeeklyHours[]
-  daysOff            DaysOff[]
-  doctorVisits       Appointment[]         @relation("DoctorVisits")
+  doctorProfile        DoctorProfile?
+  doctorPhoto          DoctorPhoto?
+  weeklyHours          WeeklyHours[]
+  daysOff              DaysOff[]
+  doctorVisits         Appointment[]         @relation("DoctorVisits")
   /// Patients: the visits they booked with this account.
-  bookedVisits       Appointment[]         @relation("PatientVisits")
+  bookedVisits         Appointment[]         @relation("PatientVisits")
   /// Doctors and nurses: the visit notes and corrections they wrote.
-  notesWritten       VisitNote[]
-  correctionsWritten VisitNoteCorrection[]
+  notesWritten         VisitNote[]
+  correctionsWritten   VisitNoteCorrection[]
+  /// Secure messages: conversations started, messages written, and what was read when.
+  conversationsStarted Conversation[]
+  messagesWritten      Message[]
+  conversationReads    ConversationRead[]
 
   @@map("users")
 }
@@ -126,6 +130,7 @@ model Patient {
   emergencyAccess EmergencyAccess[]
   appointments    Appointment[]
   visitNotes      VisitNote[]
+  conversations   Conversation[]
 
   @@index([familyName, birthDate])
   @@map("patients")
@@ -502,4 +507,64 @@ model VisitNoteCorrection {
 
   @@index([noteId, createdAt])
   @@map("visit_note_corrections")
+}
+
+/// A secure conversation between a patient (through their linked record) and one department.
+/// Every doctor and nurse of the department can read and answer. Kept with the hospital record,
+/// also after the patient's online account is deleted.
+model Conversation {
+  id             String             @id @default(uuid(7)) @db.Uuid
+  patientId      String             @db.Uuid
+  patient        Patient            @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  /// Department slug (src/config/departments.ts).
+  department     String
+  subject        String
+  /// Null after the person's online account is deleted.
+  startedById    String?
+  startedBy      User?              @relation(fields: [startedById], references: [id], onDelete: SetNull)
+  /// patient, doctor or nurse.
+  startedByRole  String
+  createdAt      DateTime           @default(now()) @db.Timestamptz(3)
+  lastMessageAt  DateTime           @default(now()) @db.Timestamptz(3)
+  /// Who wrote the newest message: patient, doctor or nurse. "patient" means it waits for an answer.
+  lastAuthorRole String
+  /// Set when staff mark it done. A new message opens it again.
+  closedAt       DateTime?          @db.Timestamptz(3)
+  closedById     String?
+  messages       Message[]
+  reads          ConversationRead[]
+
+  @@index([department, lastMessageAt])
+  @@index([patientId, lastMessageAt])
+  @@map("conversations")
+}
+
+/// One message. Never changed or deleted (trigger in the secure_messages migration); only the
+/// author link is cleared when a patient's online account is deleted.
+model Message {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  conversationId String       @db.Uuid
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Restrict)
+  authorId       String?
+  author         User?        @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  /// patient, doctor or nurse, when it was written.
+  authorRole     String
+  body           String
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+
+  @@index([conversationId, createdAt])
+  @@index([authorId, createdAt])
+  @@map("messages")
+}
+
+/// When a person last opened a conversation, for the "new" markers.
+model ConversationRead {
+  conversationId String       @db.Uuid
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Restrict)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  readAt         DateTime     @db.Timestamptz(3)
+
+  @@id([conversationId, userId])
+  @@map("conversation_reads")
 }

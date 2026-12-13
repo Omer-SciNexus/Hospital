@@ -1,22 +1,16 @@
 import "server-only";
-import { HOSPITAL_TIME_ZONE } from "@/config/booking";
 import { clinicalRoleOf } from "@/config/access";
 import { departmentsBySlug } from "@/config/departments";
 import { NOTE_VISIT_DAYS } from "@/config/notes";
 import { roleLabels, type AccountRole } from "@/config/roles";
-import { formatDay, formatTime } from "@/lib/booking/time";
 import { noteDepartment, signProblem, type NoteValues } from "@/lib/notes/schemas";
 import type { NoteVisitChoice, ShownNote, StaffNote } from "@/lib/notes/types";
 import { audit } from "../audit";
 import { getDb } from "../db";
+import { hospitalTime } from "../hospital-time";
 import { getPatientAccess, type Viewer } from "../patients/access";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-/** "Wednesday 9 December 2026 at 09:30", in hospital time. Made on the server, so every reader sees the same. */
-export function hospitalTime(date: Date) {
-  return `${formatDay(date, HOSPITAL_TIME_ZONE)} at ${formatTime(date, HOSPITAL_TIME_ZONE)}`;
-}
 
 const departmentName = (slug: string | null) => (slug ? (departmentsBySlug[slug]?.name ?? slug) : null);
 const personName = (u: { name: string; doctorProfile: { displayName: string } | null }) => u.doctorProfile?.displayName ?? u.name;

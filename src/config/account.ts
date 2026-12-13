@@ -10,6 +10,7 @@ import { hasRole } from "./roles";
  */
 const overview: NavItem = { label: "Overview", href: "/dashboard", icon: "LayoutDashboard" };
 const myRecord: NavItem = { label: "My hospital record", href: "/dashboard/link-record", icon: "FileHeart" };
+const messages: NavItem = { label: "Messages", href: "/dashboard/messages", icon: "MessageCircle" };
 const myNotes: NavItem = { label: "My visit notes", href: "/dashboard/records", icon: "NotebookPen" };
 const profile: NavItem = { label: "My profile", href: "/dashboard/profile", icon: "CircleUser" };
 const privacy: NavItem = { label: "Privacy & my data", href: "/dashboard/privacy", icon: "LockKeyhole" };
@@ -24,10 +25,10 @@ const visits: NavItem = { label: "Visits", href: "/dashboard/visits", icon: "Cal
 const doctorsAdmin: NavItem = { label: "Doctors", href: "/dashboard/doctors", icon: "Stethoscope" };
 const settings: NavItem = { label: "Account & security", href: "/dashboard/settings", icon: "ShieldCheck" };
 
-const ALL_LIVE: NavItem[] = [overview, appointments, myNotes, myRecord, profile, schedule, doctorProfile, patients, visits, reception, staffAccounts, doctorsAdmin, accessReview, settings, privacy];
+const ALL_LIVE: NavItem[] = [overview, appointments, messages, myNotes, myRecord, profile, schedule, doctorProfile, patients, visits, reception, staffAccounts, doctorsAdmin, accessReview, settings, privacy];
 
 /** Live screens that have pages below them, for example /dashboard/reception/<record>. */
-const LIVE_SECTIONS = [reception.href, patients.href, doctorsAdmin.href];
+const LIVE_SECTIONS = [reception.href, patients.href, doctorsAdmin.href, messages.href];
 
 const LIVE_DASHBOARD_PATHS = new Set(ALL_LIVE.map((item) => item.href));
 
@@ -39,9 +40,10 @@ export function isLiveDashboardPath(path: string) {
 export function accountNavFor(roles: readonly string[]): NavItem[] {
   return [
     overview,
-    ...(hasRole(roles, "patient") ? [appointments, myNotes, myRecord, profile] : []),
+    ...(hasRole(roles, "patient") && !clinicalRoleOf(roles) ? [appointments, messages, myNotes, myRecord, profile] : []),
+    ...(hasRole(roles, "patient") && clinicalRoleOf(roles) ? [appointments, myNotes, myRecord, profile] : []),
     ...(hasRole(roles, "doctor") ? [schedule, doctorProfile] : []),
-    ...(clinicalRoleOf(roles) ? [patients] : []),
+    ...(clinicalRoleOf(roles) ? [patients, messages] : []),
     ...(hasRole(roles, "reception") ? [visits, reception] : []),
     ...(hasRole(roles, "admin") ? [staffAccounts, doctorsAdmin, accessReview] : []),
     settings,
