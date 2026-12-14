@@ -1,9 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
+import type { OpenPage } from "@/lib/open-page";
 import { newConversationSchema, replySchema, type NewConversationInput, type ReplyInput } from "@/lib/messages/rules";
 import { messageReceived } from "../emails";
 import { serverEnv } from "../env";
@@ -45,8 +45,8 @@ function tellLater(people: { name: string; email: string }[]) {
   }
 }
 
-/** Starts a conversation and opens it. Returns only when it was refused. */
-export async function startMessage(input: NewConversationInput): Promise<Fail> {
+/** Starts a conversation. On success the browser opens it (openPage). */
+export async function startMessage(input: NewConversationInput): Promise<OpenPage | Fail> {
   const parsed = newConversationSchema.safeParse(input);
   if (!parsed.success) return fail(firstIssue(parsed.error));
   const a = await actor(parsed.data.forAccess);
@@ -57,7 +57,7 @@ export async function startMessage(input: NewConversationInput): Promise<Fail> {
   revalidatePath(INBOX);
   if (parsed.data.patientId) revalidatePath(`/dashboard/patients/${parsed.data.patientId}`);
   if (parsed.data.forAccess) revalidatePath(`/dashboard/family/${parsed.data.forAccess}`);
-  redirect(`${INBOX}/${result.id}`);
+  return { ok: true, url: `${INBOX}/${result.id}` };
 }
 
 export async function sendReply(input: ReplyInput): Promise<{ ok: true } | Fail> {

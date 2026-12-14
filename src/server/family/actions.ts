@@ -1,12 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
 import { PATIENT_CHANGE_HOURS } from "@/config/booking";
 import { hasRole } from "@/config/roles";
 import { patientCanChange } from "@/lib/booking/slots";
+import type { OpenPage } from "@/lib/open-page";
 import { inviteSchema, receptionGrantSchema, type InviteInput, type ReceptionGrantInput } from "@/lib/family/rules";
 import { audit } from "../audit";
 import { visitInfo } from "../booking/visits";
@@ -62,13 +62,13 @@ export async function endFamilyAccess(accessId: string, as: "patient" | "family_
   return { ok: true };
 }
 
-/** Accepts an invite and opens the person's page. Returns only when it was refused. */
-export async function acceptFamilyInvite(token: string): Promise<Fail> {
+/** Accepts an invite. On success the browser opens the person's page (openPage). */
+export async function acceptFamilyInvite(token: string): Promise<OpenPage | Fail> {
   const { user } = await requireSession(FAMILY);
   const result = await acceptInvite({ id: user.id, email: user.email, emailVerified: user.emailVerified, roles: user.roles ?? [] }, String(token));
   if (!result.ok) return fail(MESSAGES[result.error]);
   revalidatePath(FAMILY);
-  redirect(`${FAMILY}/${result.id}`);
+  return { ok: true, url: `${FAMILY}/${result.id}` };
 }
 
 /** A family member with "see and act" cancels a visit of the person, up to PATIENT_CHANGE_HOURS before. */

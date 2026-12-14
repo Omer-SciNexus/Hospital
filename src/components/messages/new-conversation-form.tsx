@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { LoaderCircle, Send } from "lucide-react";
 import { MESSAGE_MAX, SUBJECT_MAX } from "@/config/messages";
+import { openPage } from "@/lib/open-page";
 import { startMessage } from "@/server/messages/actions";
 import { FormError } from "@/components/auth/account/shared";
 import { Button } from "@/components/ui/button";
@@ -39,9 +40,8 @@ export function NewConversationForm({
         e.preventDefault();
         setError("");
         start(async () => {
-          // On success the server opens the new conversation; only a refusal comes back.
           const result = await startMessage({ patientId, forAccess, department, subject, body });
-          if (!result) return;
+          if (result.ok) return openPage(result.url);
           setError(result.error);
         });
       }}

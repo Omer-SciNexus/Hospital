@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarX, LoaderCircle, Send, UserCheck, UserMinus } from "lucide-react";
+import { openPage } from "@/lib/open-page";
 import { FAMILY_LEVELS, FAMILY_PROOFS, FAMILY_RELATIONS, type FamilyLevel } from "@/config/family";
 import type { FamilyVisit, GrantedAccess } from "@/server/family/family";
 import { acceptFamilyInvite, cancelVisitForFamily, endFamilyAccess, endFamilyAtReception, grantFamilyAtReception, inviteFamilyMember } from "@/server/family/actions";
@@ -147,7 +148,7 @@ export function LeaveButton({ accessId, name }: { accessId: string; name: string
   );
 }
 
-/** The invited person accepts. On success the server opens the person's page. */
+/** The invited person accepts. On success the person's page opens. */
 export function AcceptButton({ token }: { token: string }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState("");
@@ -160,7 +161,8 @@ export function AcceptButton({ token }: { token: string }) {
           start(async () => {
             setError("");
             const result = await acceptFamilyInvite(token);
-            if (result) setError(result.error);
+            if (result.ok) return openPage(result.url);
+            setError(result.error);
           })
         }
       >
