@@ -61,6 +61,11 @@ export async function purgeDueAccounts(now = new Date()) {
       await tx.appointment.updateMany({ where: { userId: user.id, status: "booked", startsAt: { gt: now } }, data: { status: "cancelled", cancelledAt: now, cancelledBy: "account_deleted" } });
       await tx.appointment.deleteMany({ where: { userId: user.id, patientId: null } });
       await tx.verification.deleteMany({ where: { value: user.id } });
+      // Family access: what this person could see for others ends. Access they gave to their own
+      // record ends too; access reception set up (for example a parent's) stays with the record.
+      const ended = { endedAt: now, endedBy: "account_deleted", tokenHash: null };
+      await tx.familyAccess.updateMany({ where: { userId: user.id, endedAt: null }, data: ended });
+      if (patient) await tx.familyAccess.updateMany({ where: { patientId: patient.id, grantedBy: "patient", endedAt: null }, data: ended });
       const { count } = await tx.user.deleteMany({ where: { id: user.id, deleteAfter: { lte: now } } });
       if (count !== 1) throw new Error("NOT_DUE");
       return patient?.id ?? null;

@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { ChevronRight, Link2, LoaderCircle, UserPlus } from "lucide-react";
+import { openPage } from "@/lib/open-page";
 import { formatDay } from "@/lib/utils";
 import { addPatient, findPatients, type PatientRow } from "@/server/patients/actions";
 import { FormError } from "@/components/auth/account/shared";
@@ -81,9 +82,8 @@ function RegisterForm() {
     start(async () => {
       setError("");
       setExistingId(undefined);
-      // On success the action itself opens the new record; only a refusal comes back here.
       const result = await addPatient({ givenName, familyName, birthDate });
-      if (!result) return;
+      if (result.ok) return openPage(result.url);
       setError(result.error);
       setExistingId(result.existingId);
     });

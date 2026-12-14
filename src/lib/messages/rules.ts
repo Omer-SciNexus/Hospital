@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MESSAGE_MAX, SUBJECT_MAX } from "@/config/messages";
+import { MESSAGE_MAX, PATIENT_SIDE, SUBJECT_MAX } from "@/config/messages";
 
 const body = z
   .string()
@@ -10,6 +10,8 @@ const body = z
 /** A new conversation. `patientId` is set when staff start it from a record. */
 export const newConversationSchema = z.object({
   patientId: z.uuid().optional(),
+  /** A family member writing for the person they care for: their family access id. */
+  forAccess: z.uuid().optional(),
   department: z.string().trim().min(1, "Choose a department").max(64),
   subject: z
     .string()
@@ -34,9 +36,9 @@ export function staffCanRead(department: string, staffDepartments: readonly stri
   return staffDepartments.includes(department);
 }
 
-/** An open conversation whose newest message is from the patient waits for an answer. */
+/** An open conversation whose newest message is from the patient (or their family) waits for an answer. */
 export function waitsForAnswer(c: { closedAt: Date | null; lastAuthorRole: string }) {
-  return !c.closedAt && c.lastAuthorRole === "patient";
+  return !c.closedAt && PATIENT_SIDE.includes(c.lastAuthorRole);
 }
 
 /**

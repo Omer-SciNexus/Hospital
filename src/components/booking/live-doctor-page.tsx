@@ -8,6 +8,7 @@ import { buildSlots, patientCanChange } from "@/lib/booking/slots";
 import { getPublicDoctor, loadSlotRules } from "@/server/booking/doctors";
 import { visitWhen } from "@/server/booking/visits";
 import { getDb } from "@/server/db";
+import { listHeld } from "@/server/family/family";
 import { getSession } from "@/server/session";
 import { DoctorPortrait } from "@/components/marketing/doctor-card";
 import { Breadcrumbs } from "@/components/marketing/page-hero";
@@ -27,6 +28,8 @@ export async function LiveDoctorPage({ slug, moveId }: { slug: string; moveId?: 
       ? await getDb().appointment.findFirst({ where: { id: moveId, userId: user!.id, status: "booked" }, select: { id: true, startsAt: true, doctorId: true } })
       : null;
   const move = moving && patientCanChange(moving.startsAt) ? moving : null;
+  // Family members with "see and act" can book for the people they care for.
+  const family = viewer === "patient" && !move ? (await listHeld(user!.id)).filter((a) => a.level === "act").map((a) => ({ id: a.id, name: a.name })) : [];
 
   const now = new Date();
   const rules = await loadSlotRules(doctor.id, doctor.visitMinutes, now, move?.doctorId === doctor.id ? move.id : undefined);
@@ -101,6 +104,7 @@ export async function LiveDoctorPage({ slug, moveId }: { slug: string; moveId?: 
             viewer={viewer}
             move={move ? { id: move.id, when: visitWhen(move.startsAt) } : null}
             changeHours={PATIENT_CHANGE_HOURS}
+            family={family}
           />
         </div>
       </div>

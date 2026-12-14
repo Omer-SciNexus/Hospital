@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { LoaderCircle, Send } from "lucide-react";
 import { MESSAGE_MAX, SUBJECT_MAX } from "@/config/messages";
+import { openPage } from "@/lib/open-page";
 import { startMessage } from "@/server/messages/actions";
 import { FormError } from "@/components/auth/account/shared";
 import { Button } from "@/components/ui/button";
@@ -12,7 +13,18 @@ import { Input, Label, NativeSelect, Textarea } from "@/components/ui/form-contr
  * Starts a conversation with a department. Patients choose from the departments that care for
  * them or saw them; staff (with `patientId`) choose from their own departments.
  */
-export function NewConversationForm({ departments, patientId, note }: { departments: { slug: string; name: string }[]; patientId?: string; note?: string }) {
+export function NewConversationForm({
+  departments,
+  patientId,
+  forAccess,
+  note,
+}: {
+  departments: { slug: string; name: string }[];
+  patientId?: string;
+  /** A family member writing for someone: their family access id. */
+  forAccess?: string;
+  note?: string;
+}) {
   const [department, setDepartment] = useState(departments.length === 1 ? departments[0].slug : "");
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
@@ -28,9 +40,8 @@ export function NewConversationForm({ departments, patientId, note }: { departme
         e.preventDefault();
         setError("");
         start(async () => {
-          // On success the server opens the new conversation; only a refusal comes back.
-          const result = await startMessage({ patientId, department, subject, body });
-          if (!result) return;
+          const result = await startMessage({ patientId, forAccess, department, subject, body });
+          if (result.ok) return openPage(result.url);
           setError(result.error);
         });
       }}

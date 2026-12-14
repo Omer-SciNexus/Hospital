@@ -69,11 +69,22 @@ async function pick(d: Device, day: string, nth = 0) {
 
 const berlinTime = (ref: string) => value(`select to_char("startsAt" at time zone 'Europe/Berlin', 'HH24:MI') from appointments where ref = $1`, [ref]);
 
-async function addVisit(v: { ref: string; userId: string; patientId?: string; department?: string; starts: string; minutes?: number; createdAgo?: string }) {
+/** `starts` is an interval from now. With `today`, the start is kept inside today's hospital day (near midnight too). */
+async function addVisit(v: { ref: string; userId: string; patientId?: string; department?: string; starts: string; minutes?: number; createdAgo?: string; today?: boolean }) {
+  const minutes = v.minutes ?? 30;
+  const startsAt = v.today
+    ? await value(
+        `select greatest(
+           least(now() + $1::interval, (date_trunc('day', now() at time zone 'Europe/Berlin') + interval '1 day') at time zone 'Europe/Berlin' - make_interval(mins => $2 + 1)),
+           date_trunc('day', now() at time zone 'Europe/Berlin') at time zone 'Europe/Berlin'
+         )::text`,
+        [v.starts, minutes],
+      )
+    : null;
   await exec(
     `insert into appointments (id, ref, "doctorId", "userId", "patientId", department, "startsAt", "endsAt", "bookedById", "createdAt")
-     values (gen_random_uuid(), $1, $2, $3, $4, $5, now() + $6::interval, now() + $6::interval + make_interval(mins => $7), $3, now() - $8::interval)`,
-    [v.ref, docId, v.userId, v.patientId ?? null, v.department ?? "cardiology", v.starts, v.minutes ?? 30, v.createdAgo ?? "0 seconds"],
+     values (gen_random_uuid(), $1, $2, $3, $4, $5, coalesce($9::timestamptz, now() + $6::interval), coalesce($9::timestamptz, now() + $6::interval) + make_interval(mins => $7), $3, now() - $8::interval)`,
+    [v.ref, docId, v.userId, v.patientId ?? null, v.department ?? "cardiology", v.starts, minutes, v.createdAgo ?? "0 seconds", startsAt],
   );
 }
 
@@ -320,8 +331,9 @@ test("doctor cancels a visit with a reason; the patient is told", async () => {
 });
 
 test("reception checks a patient in and marks a no-show", async () => {
-  await addVisit({ ref: `TDY1${run}`, userId: aId, starts: "10 minutes" });
-  await addVisit({ ref: `TDY2${run}`, userId: bId, department: "neurology", starts: "-40 minutes" });
+  // Both visits must be today in hospital time, also when the test runs just before or after midnight there.
+  await addVisit({ ref: `TDY1${run}`, userId: aId, starts: "10 minutes", today: true });
+  await addVisit({ ref: `TDY2${run}`, userId: bId, department: "neurology", starts: "-40 minutes", today: true });
   await rec.go("/dashboard/visits");
   await rec.see(PA.name);
   await rec.see(PB.name);

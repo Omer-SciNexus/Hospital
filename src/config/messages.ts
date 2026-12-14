@@ -16,4 +16,7 @@ export const PATIENT_CONVERSATIONS_PER_DAY = 5;
 /** Shown wherever patients write. The hospital decides the real promise. */
 export const REPLY_PROMISE = "We usually answer within 2 working days. Messages are not for emergencies.";
 
-export type MessageRole = "patient" | "doctor" | "nurse";
+export type MessageRole = "patient" | "family" | "doctor" | "nurse";
+
+/** Roles on the patient's side of a conversation. Their message means it waits for an answer. */
+export const PATIENT_SIDE: readonly string[] = ["patient", "family"];
