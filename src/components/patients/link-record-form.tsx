@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { Link2, LoaderCircle } from "lucide-react";
 import { normalizeLinkCode } from "@/lib/link-code";
+import { openPage } from "@/lib/open-page";
 import { linkMyRecord } from "@/server/patients/actions";
 import { FormError } from "@/components/auth/account/shared";
 import { Button } from "@/components/ui/button";
@@ -30,9 +31,9 @@ export function LinkRecordForm({ initialCode }: { initialCode: string }) {
       return;
     }
     start(async () => {
-      // On success the action itself opens the "linked" page; only a refusal comes back here.
       const result = await linkMyRecord({ code, birthDate });
-      if (result) setError(result.error);
+      if (result.ok) return openPage(result.url);
+      setError(result.error);
     });
   }
 

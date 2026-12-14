@@ -85,6 +85,8 @@ export const bookingSchema = z.object({
   reason: z.string().trim().max(VISIT_REASON_MAX, `Please keep the reason under ${VISIT_REASON_MAX} characters`).optional().default(""),
   /** Moving an existing visit instead of booking a new one. */
   moveId: z.uuid().optional(),
+  /** Booking for a family member: the family access id (needs "see and act"). */
+  forAccess: z.uuid().optional(),
 });
 
 export type BookingInput = z.input<typeof bookingSchema>;

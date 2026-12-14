@@ -37,7 +37,7 @@ interface Slip {
 }
 
 /** One patient record at reception: online account status and the one-time code. */
-export function ReceptionRecord({ record, cares, linkedAt, openCode, contact }: ReceptionRecordProps) {
+export function ReceptionRecord({ record, cares, linkedAt, openCode, contact, family }: ReceptionRecordProps & { family: React.ReactNode }) {
   const [slip, setSlip] = useState<Slip | null>(null);
   return (
     <div>
@@ -60,6 +60,7 @@ export function ReceptionRecord({ record, cares, linkedAt, openCode, contact }: 
             </>
           )}
           <DepartmentCarePanel patientId={record.id} cares={cares} />
+          {family}
           <ContactPanel contact={contact} linked={!!linkedAt} />
         </div>
         <Panel title="How linking works" className="h-fit">

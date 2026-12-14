@@ -23,12 +23,15 @@ export function BookingPanel({
   viewer,
   move,
   changeHours,
+  family = [],
 }: {
   doctor: { slug: string; name: string; visitMinutes: number; departments: { slug: string; name: string }[] };
   days: SlotDay[];
   viewer: Viewer;
   move: { id: string; when: string } | null;
   changeHours: number;
+  /** People this patient may book for (family access with "see and act"). */
+  family?: { id: string; name: string }[];
 }) {
   const router = useRouter();
   const firstFree = Math.max(0, days.findIndex((d) => d.slots.length));
@@ -37,10 +40,11 @@ export function BookingPanel({
   const [start, setStart] = useState("");
   const [department, setDepartment] = useState(doctor.departments[0]?.slug ?? "");
   const [reason, setReason] = useState("");
+  const [forAccess, setForAccess] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   // `moved` is kept here: after the move the page reloads, the old visit is gone and `move` becomes null.
-  const [done, setDone] = useState<{ ref: string; when: string; moved: boolean } | null>(null);
+  const [done, setDone] = useState<{ ref: string; when: string; moved: boolean; forAccess: string; forName: string } | null>(null);
 
   const pages = Math.ceil(days.length / PAGE);
   const shown = days.slice(page * PAGE, page * PAGE + PAGE);
@@ -55,7 +59,7 @@ export function BookingPanel({
       return;
     }
     setPending(true);
-    const result = await bookVisit({ doctorSlug: doctor.slug, department, start, reason, moveId: move?.id });
+    const result = await bookVisit({ doctorSlug: doctor.slug, department, start, reason, moveId: move?.id, forAccess: forAccess || undefined });
     setPending(false);
     if (!result.ok) {
       setError(result.error);
@@ -66,7 +70,7 @@ export function BookingPanel({
       return;
     }
     const time = slots.find((s) => s.start === start)?.time;
-    setDone({ ref: result.ref, when: `${formatDayKey(day, "long")} at ${time}`, moved: !!move });
+    setDone({ ref: result.ref, when: `${formatDayKey(day, "long")} at ${time}`, moved: !!move, forAccess, forName: family.find((f) => f.id === forAccess)?.name ?? "" });
     router.refresh();
   }
 
@@ -74,13 +78,13 @@ export function BookingPanel({
     return (
       <div className="p-6 text-center sm:p-8" role="status">
         <CalendarCheck className="mx-auto size-12 text-primary" aria-hidden />
-        <h2 className="mt-3 text-2xl font-extrabold">{done.moved ? "Your visit is moved" : "You're booked"}</h2>
+        <h2 className="mt-3 text-2xl font-extrabold">{done.moved ? "Your visit is moved" : done.forName ? `${done.forName} is booked` : "You're booked"}</h2>
         <p className="mt-2 text-sm text-muted-foreground">
           {doctor.name} on <span className="font-semibold text-foreground">{done.when}</span>. We sent you an email.
         </p>
         <p className="mt-3 inline-block rounded-full bg-muted px-3 py-1 font-mono text-xs">Reference {done.ref}</p>
         <Button asChild className="mt-6 w-full">
-          <Link href="/dashboard/appointments">See my appointments</Link>
+          <Link href={done.forAccess ? `/dashboard/family/${done.forAccess}` : "/dashboard/appointments"}>{done.forAccess ? `See ${done.forName}'s visits` : "See my appointments"}</Link>
         </Button>
       </div>
     );
@@ -178,6 +182,19 @@ export function BookingPanel({
 
           {viewer === "patient" && (
             <>
+              {!move && family.length > 0 && (
+                <div className="mt-5 space-y-2">
+                  <Label htmlFor="bk-for">Who is the visit for?</Label>
+                  <NativeSelect id="bk-for" value={forAccess} onChange={(e) => setForAccess(e.target.value)}>
+                    <option value="">Me</option>
+                    {family.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.name}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </div>
+              )}
               {!move && (
                 <div className="mt-5 space-y-2">
                   <Label htmlFor="bk-reason">Reason for the visit (optional)</Label>

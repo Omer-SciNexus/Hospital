@@ -5,6 +5,7 @@ import { audit } from "@/server/audit";
 import { getDb } from "@/server/db";
 import { listNotesForPatient } from "@/server/notes/notes";
 import { exportConversations } from "@/server/messages/messages";
+import { listGranted, listHeld } from "@/server/family/family";
 import { getContactDetails, listRecordAccess } from "@/server/privacy/profile";
 import { getSession } from "@/server/session";
 
@@ -116,6 +117,12 @@ export async function GET() {
         }))
       : [],
     messages: patient ? await exportConversations(patient.id) : [],
+    familyAccess: {
+      whoCanSeeMyRecord: patient
+        ? (await listGranted(patient.id)).map((a) => ({ who: a.who, relation: a.relation, may: a.level, status: a.state, setUpBy: a.by, since: a.since, endsOn: a.endsOn, lastOpened: a.lastOpened }))
+        : [],
+      recordsICanSee: (await listHeld(userId)).map((a) => ({ name: a.name, relation: a.relation, may: a.level, endsOn: a.endsOn })),
+    },
     visits: visits.map(({ doctor, ...v }) => ({ ...v, doctor: doctor.doctorProfile?.displayName ?? doctor.name })),
     ...(doctorProfile ? { myPublicDoctorProfile: doctorProfile } : {}),
     signedIn: sessions.map((s) => ({ device: describeDevice(s.userAgent), ipAddress: s.ipAddress, signedInAt: s.createdAt, endsAt: s.expiresAt })),

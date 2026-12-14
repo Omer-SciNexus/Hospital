@@ -53,7 +53,7 @@ export const appointmentStatusLabels: Record<AppointmentStatus, string> = {
 };
 
 /** Who cancelled a visit. */
-export const CANCELLED_BY = ["patient", "doctor", "reception", "admin", "account_deleted"] as const;
+export const CANCELLED_BY = ["patient", "family", "doctor", "reception", "admin", "account_deleted"] as const;
 export type CancelledBy = (typeof CANCELLED_BY)[number];
 
 /** Languages a doctor can list on the public profile. */

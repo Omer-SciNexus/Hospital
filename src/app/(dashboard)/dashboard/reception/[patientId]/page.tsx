@@ -7,7 +7,12 @@ import { audit } from "@/server/audit";
 import { contactValues } from "@/server/privacy/profile";
 import { getDb } from "@/server/db";
 import { requireRole } from "@/server/session";
+import { Panel } from "@/components/dashboard/page-header";
+import { GrantedList, ReceptionFamilyForm } from "@/components/family/family-forms";
 import { ReceptionRecord } from "@/components/patients/reception-record";
+import { MIN_AGE_TO_INVITE } from "@/config/family";
+import { ageOn } from "@/lib/family/rules";
+import { listGranted } from "@/server/family/family";
 
 export const metadata: Metadata = { title: "Patient record" };
 
@@ -42,6 +47,8 @@ export default async function Page({ params }: { params: Promise<{ patientId: st
   await audit({ action: "patient.record_viewed", actorId: user.id, actorRole: "reception", targetType: "patient", targetId: patient.id, details: { screen: "reception" } });
 
   const code = patient.linkCodes[0];
+  const family = await listGranted(patient.id);
+  const child = ageOn(patient.birthDate) < MIN_AGE_TO_INVITE;
   return (
     <ReceptionRecord
       record={{ id: patient.id, mrn: patient.mrn, name: `${patient.givenName} ${patient.familyName}`, birthDate: patient.birthDate.toISOString().slice(0, 10) }}
@@ -49,6 +56,17 @@ export default async function Page({ params }: { params: Promise<{ patientId: st
       linkedAt={patient.linkedAt?.toISOString() ?? null}
       contact={contactValues(patient.user?.contactDetails)}
       openCode={code ? { createdAt: code.createdAt.toISOString(), expiresAt: code.expiresAt.toISOString(), idDocument: code.idDocument, failedAttempts: code.failedAttempts } : null}
+      family={
+        <Panel title="Family access" description="People who can see this record, or act for the patient.">
+          <GrantedList rows={family} as="reception" />
+          <details className="mt-5 border-t border-border pt-4">
+            <summary className="cursor-pointer text-sm font-semibold">Give family access</summary>
+            <div className="mt-4">
+              <ReceptionFamilyForm patientId={patient.id} child={child} />
+            </div>
+          </details>
+        </Panel>
+      }
     />
   );
 }
