@@ -15,7 +15,7 @@ async function main() {
   const { runHousekeeping } = await import("../src/server/privacy/housekeeping");
   const result = await runHousekeeping();
   console.log(
-    `Deleted ${result.accounts} account(s), ${result.sessions} expired session(s), ${result.verifications} expired link(s), ${result.failures} old wrong-password counter(s). Sent ${result.reminders} visit reminder(s).`,
+    `Deleted ${result.accounts} account(s), ${result.sessions} expired session(s), ${result.verifications} expired link(s), ${result.failures} old wrong-password counter(s). Sent ${result.reminders} visit reminder(s). Released ${result.labResultsReleased} lab result(s) after the waiting time.`,
   );
   process.exit(0);
 }

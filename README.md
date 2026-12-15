@@ -295,6 +295,27 @@ A family member or carer can see a patient's record, and act for them if the pat
 - **Transparency**: the patient sees who has access, since when, and when each person last
   opened the record. The data download lists it too. Emails never contain health details.
 
+### Lab tests and results
+
+Doctors and nurses order lab tests on the patient record, the lab enters the values, and a
+doctor releases them to the patient (test list and normal ranges in `src/config/lab.ts`).
+
+- **Order**: doctors and nurses with access to the record choose tests from a fixed list
+  (blood count, glucose, cholesterol, kidney, liver, CRP, thyroid …), can mark them urgent and
+  add a note for the lab. They can cancel an order until the lab finishes it.
+- **Lab** (new staff role `lab`): `/dashboard/lab-queue` lists open orders, urgent first. The lab
+  sees the patient's name, birth date and hospital number to match the sample; opening an order
+  is logged and shows in the patient's "Who opened my record". Values can be saved and changed
+  until the lab finishes; then the database refuses any change. The lab can also cancel an order
+  it cannot do, with a reason.
+- **Release**: values outside the normal range are marked high or low. Doctors release a result
+  with an optional comment (`/dashboard/results` or the record). Nurses see results but do not
+  release them. Results nobody released are shown to the patient after 7 days (housekeeping).
+- **Patients and family members** see released results under "My lab results"; open orders
+  are listed without values. Emails say only that a result is ready, never the values.
+- The normal ranges are common adult ranges for a start. **Check them with your lab** before
+  real use: each lab has its own, and some depend on sex or age.
+
 Code: `src/server/family/`, `src/components/family/`, rules in `src/lib/family/`.
 
 ## Useful commands

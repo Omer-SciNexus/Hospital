@@ -45,6 +45,7 @@ export function ClinicalRecord({
   contact,
   linked,
   notes,
+  lab,
   messages,
 }: {
   patient: RecordPatient;
@@ -56,6 +57,8 @@ export function ClinicalRecord({
   linked: boolean;
   /** The visit notes panel (src/components/notes/staff-notes.tsx). */
   notes: React.ReactNode;
+  /** The lab tests panel (src/components/lab/staff-lab.tsx). */
+  lab: React.ReactNode;
   /** The messages panel (src/components/messages/record-messages.tsx). */
   messages: React.ReactNode;
 }) {
@@ -81,7 +84,10 @@ export function ClinicalRecord({
         actions={<Badge variant={basis === "emergency" ? "red" : "green"}>{ACCESS_BASIS_LABELS[basis]}</Badge>}
       />
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="min-w-0">{notes}</div>
+        <div className="min-w-0 space-y-6">
+          {notes}
+          {lab}
+        </div>
         <div className="space-y-6">
           <Panel title="Under the care of">
             {departments.length === 0 ? (

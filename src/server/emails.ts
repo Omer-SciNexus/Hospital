@@ -453,3 +453,30 @@ export function visitCancelledForFamily(name: string, visit: VisitInfo, url: str
     }),
   };
 }
+
+/* ------------------------------------------------------------------ lab results (never any values) */
+
+export function labResultReady(name: string, url: string): Email {
+  return {
+    subject: `A new lab result from ${site.name}`,
+    ...build({
+      name,
+      intro: ["A new lab result is ready for you. You can see it in the patient portal."],
+      button: { label: "See my lab results", url },
+      after: [`Questions about the result? Call us on ${site.phone}.`],
+    }),
+  };
+}
+
+/** To the doctor or nurse who ordered the test. No patient name and no values. */
+export function labResultForReview(name: string, url: string): Email {
+  return {
+    subject: "A lab result is ready for review",
+    ...build({
+      name,
+      intro: ["The lab has finished a test that you ordered. Please check the result and release it to the patient."],
+      button: { label: "Open lab results", url },
+      after: ["The email has no patient details on purpose. Sign in to see the result."],
+    }),
+  };
+}

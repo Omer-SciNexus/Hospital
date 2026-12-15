@@ -41,7 +41,7 @@ test("the clean-up runs with the right secret and answers with counts only", asy
   expect(res.status()).toBe(200);
   const body = await res.json();
   expect(body.ok).toBe(true);
-  for (const key of ["accounts", "sessions", "verifications", "failures", "reminders"]) expect(typeof body[key], key).toBe("number");
+  for (const key of ["accounts", "sessions", "verifications", "failures", "reminders", "labResultsReleased"]) expect(typeof body[key], key).toBe("number");
   expect(JSON.stringify(body)).not.toContain("@");
 });
 
