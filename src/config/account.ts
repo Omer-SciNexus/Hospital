@@ -16,6 +16,9 @@ const myNotes: NavItem = { label: "My visit notes", href: "/dashboard/records", 
 const myResults: NavItem = { label: "My lab results", href: "/dashboard/results", icon: "FlaskConical" };
 const labResults: NavItem = { label: "Lab results", href: "/dashboard/results", icon: "FlaskConical" };
 const labQueue: NavItem = { label: "Lab queue", href: "/dashboard/lab-queue", icon: "FlaskConical" };
+const myMedicines: NavItem = { label: "My medicines", href: "/dashboard/prescriptions", icon: "Pill" };
+const prescriptions: NavItem = { label: "Prescriptions", href: "/dashboard/prescriptions", icon: "Pill" };
+const pharmacyQueue: NavItem = { label: "Pharmacy queue", href: "/dashboard/rx-queue", icon: "Pill" };
 const profile: NavItem = { label: "My profile", href: "/dashboard/profile", icon: "CircleUser" };
 const privacy: NavItem = { label: "Privacy & my data", href: "/dashboard/privacy", icon: "LockKeyhole" };
 const reception: NavItem = { label: "Reception", href: "/dashboard/reception", icon: "ClipboardList" };
@@ -29,10 +32,10 @@ const visits: NavItem = { label: "Visits", href: "/dashboard/visits", icon: "Cal
 const doctorsAdmin: NavItem = { label: "Doctors", href: "/dashboard/doctors", icon: "Stethoscope" };
 const settings: NavItem = { label: "Account & security", href: "/dashboard/settings", icon: "ShieldCheck" };
 
-const ALL_LIVE: NavItem[] = [overview, appointments, messages, myNotes, myResults, labQueue, family, myRecord, profile, schedule, doctorProfile, patients, visits, reception, staffAccounts, doctorsAdmin, accessReview, settings, privacy];
+const ALL_LIVE: NavItem[] = [overview, appointments, messages, myNotes, myResults, labQueue, myMedicines, pharmacyQueue, family, myRecord, profile, schedule, doctorProfile, patients, visits, reception, staffAccounts, doctorsAdmin, accessReview, settings, privacy];
 
 /** Live screens that have pages below them, for example /dashboard/reception/<record>. */
-const LIVE_SECTIONS = [reception.href, patients.href, doctorsAdmin.href, messages.href, family.href, labQueue.href];
+const LIVE_SECTIONS = [reception.href, patients.href, doctorsAdmin.href, messages.href, family.href, labQueue.href, pharmacyQueue.href];
 
 const LIVE_DASHBOARD_PATHS = new Set(ALL_LIVE.map((item) => item.href));
 
@@ -44,12 +47,13 @@ export function isLiveDashboardPath(path: string) {
 export function accountNavFor(roles: readonly string[]): NavItem[] {
   return [
     overview,
-    ...(hasRole(roles, "patient") && !clinicalRoleOf(roles) ? [appointments, messages, myNotes, myResults, family, myRecord, profile] : []),
-    // Staff who are also patients use messages and lab results as staff (see those pages).
+    ...(hasRole(roles, "patient") && !clinicalRoleOf(roles) ? [appointments, messages, myNotes, myResults, myMedicines, family, myRecord, profile] : []),
+    // Staff who are also patients use messages, lab results and medicines as staff (see those pages).
     ...(hasRole(roles, "patient") && clinicalRoleOf(roles) ? [appointments, myNotes, family, myRecord, profile] : []),
     ...(hasRole(roles, "doctor") ? [schedule, doctorProfile] : []),
-    ...(clinicalRoleOf(roles) ? [patients, labResults, messages] : []),
+    ...(clinicalRoleOf(roles) ? [patients, labResults, prescriptions, messages] : []),
     ...(hasRole(roles, "lab") ? [labQueue] : []),
+    ...(hasRole(roles, "pharmacist") ? [pharmacyQueue] : []),
     ...(hasRole(roles, "reception") ? [visits, reception] : []),
     ...(hasRole(roles, "admin") ? [staffAccounts, doctorsAdmin, accessReview] : []),
     settings,

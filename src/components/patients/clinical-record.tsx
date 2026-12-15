@@ -46,6 +46,7 @@ export function ClinicalRecord({
   linked,
   notes,
   lab,
+  medicines,
   messages,
 }: {
   patient: RecordPatient;
@@ -59,6 +60,8 @@ export function ClinicalRecord({
   notes: React.ReactNode;
   /** The lab tests panel (src/components/lab/staff-lab.tsx). */
   lab: React.ReactNode;
+  /** The medicines panel (src/components/prescriptions/prescription-forms.tsx). */
+  medicines: React.ReactNode;
   /** The messages panel (src/components/messages/record-messages.tsx). */
   messages: React.ReactNode;
 }) {
@@ -86,6 +89,7 @@ export function ClinicalRecord({
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="min-w-0 space-y-6">
           {notes}
+          {medicines}
           {lab}
         </div>
         <div className="space-y-6">

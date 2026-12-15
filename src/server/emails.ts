@@ -480,3 +480,32 @@ export function labResultForReview(name: string, url: string): Email {
     }),
   };
 }
+
+/* ------------------------------------------------------------------ prescriptions (never the medicine) */
+
+/** To the doctor who prescribed. No patient name and no medicine. */
+export function rxRepeatRequested(name: string, url: string): Email {
+  return {
+    subject: "A patient asked for a repeat prescription",
+    ...build({
+      name,
+      intro: ["A patient asked for a repeat of a medicine you prescribed. Please approve or decline it."],
+      button: { label: "Open prescriptions", url },
+      after: ["The email has no patient details on purpose. Sign in to see the request."],
+    }),
+  };
+}
+
+export function rxRepeatDecided(name: string, approved: boolean, url: string): Email {
+  return {
+    subject: approved ? `Your repeat prescription is approved` : `About your repeat prescription`,
+    ...build({
+      name,
+      intro: approved
+        ? ["A doctor approved the repeat you asked for. You can collect the medicine at our hospital pharmacy."]
+        : ["A doctor could not approve the repeat you asked for. You can read why in the patient portal."],
+      button: { label: "See my medicines", url },
+      after: [`Questions? Call us on ${site.phone}.`],
+    }),
+  };
+}

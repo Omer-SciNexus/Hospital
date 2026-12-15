@@ -5,6 +5,7 @@ import { RoleGate } from "@/components/dashboard/role-gate";
 import { PatientChart } from "@/components/dashboard/clinical/chart/patient-chart";
 import { StaffLab } from "@/components/lab/staff-lab";
 import { RecordMessages } from "@/components/messages/record-messages";
+import { StaffPrescriptions } from "@/components/prescriptions/prescription-forms";
 import { StaffNotes } from "@/components/notes/staff-notes";
 import { BreakGlass, ClinicalRecord } from "@/components/patients/clinical-record";
 import { CLINICAL_ROLES, clinicalRoleOf } from "@/config/access";
@@ -18,6 +19,7 @@ import { listLabOrdersForStaff } from "@/server/lab/lab";
 import { listConversationsForRecord } from "@/server/messages/messages";
 import { listNotesForStaff, noteVisitChoices } from "@/server/notes/notes";
 import { getPatientAccess } from "@/server/patients/access";
+import { listPrescriptionsForStaff } from "@/server/prescriptions/prescriptions";
 import { requireAnyRole } from "@/server/session";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
@@ -56,7 +58,7 @@ export default async function Page({ params, searchParams }: Props) {
     return <BreakGlass patient={shown} />;
   }
 
-  const [departments, careTeam, contact, notes, visits, conversations, labOrders] = await Promise.all([
+  const [departments, careTeam, contact, notes, visits, conversations, labOrders, prescriptions] = await Promise.all([
     db.departmentCare.findMany({ where: { patientId: patient.id, endedAt: null }, select: { department: true, startedAt: true }, orderBy: { startedAt: "asc" } }),
     db.careTeamMember.findMany({
       where: { patientId: patient.id, endedAt: null },
@@ -68,6 +70,7 @@ export default async function Page({ params, searchParams }: Props) {
     noteVisitChoices(patient.id),
     role ? listConversationsForRecord({ kind: "staff", userId: user.id, role, viewer }, patient.id) : Promise.resolve([]),
     listLabOrdersForStaff(patient.id),
+    listPrescriptionsForStaff(patient.id),
   ]);
   const myDepartments = viewer.departments.map((slug) => ({ slug, name: departmentsBySlug[slug]?.name ?? slug }));
   // A new note starts on the visit asked for in the link, or else on my latest visit without a note of mine.
@@ -106,6 +109,7 @@ export default async function Page({ params, searchParams }: Props) {
           defaultVisitId={defaultVisitId}
         />
       }
+      medicines={<StaffPrescriptions patientId={patient.id} prescriptions={prescriptions} myDepartments={myDepartments} isDoctor={role === "doctor"} />}
       lab={<StaffLab patientId={patient.id} orders={labOrders} myDepartments={myDepartments} canRelease={role === "doctor"} />}
       messages={
         <RecordMessages

@@ -35,6 +35,7 @@ const REASONS: Record<string, string> = {
   emergency: "Emergency access",
   reception: "Reception desk",
   lab_order: "A lab test ordered for you",
+  prescription: "A medicine prescribed for you (pharmacy)",
 };
 
 function detailsOf(value: unknown): Record<string, unknown> {
