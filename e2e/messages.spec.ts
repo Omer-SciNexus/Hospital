@@ -81,7 +81,8 @@ test("after linking, the patient can write only to departments that care for the
   await rec.go(`/dashboard/reception/${pid}`);
   await rec.page.selectOption("#dc-department", "cardiology");
   await rec.click("Add");
-  await rec.see("since");
+  // "since" is already on the page (the link), so wait for the saved row instead.
+  await expect.poll(() => count(`select count(*) from department_care where "patientId" = $1 and "endedAt" is null`, [pid])).toBe(1);
 
   await pat.go("/dashboard/messages");
   const options = await pat.page.locator("#nm-department option").evaluateAll((o) => o.map((x) => (x as HTMLOptionElement).value).filter(Boolean));

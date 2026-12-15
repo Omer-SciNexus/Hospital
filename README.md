@@ -316,6 +316,26 @@ doctor releases them to the patient (test list and normal ranges in `src/config/
 - The normal ranges are common adult ranges for a start. **Check them with your lab** before
   real use: each lab has its own, and some depend on sex or age.
 
+### Prescriptions
+
+Doctors prescribe medicines on the patient record; the hospital pharmacy hands them out
+(medicine list in `src/config/medicines.ts`).
+
+- **Prescribe**: doctors with access to the record choose a medicine from a fixed list (name,
+  strength and form are copied into the prescription), write how to take it, the amount and how
+  many repeats (0–6) the patient may ask for. Nurses see prescriptions but do not change them.
+  What was prescribed never changes (database trigger); a doctor can only stop a medicine, with
+  a reason the patient sees. Open hand-outs are cancelled with it.
+- **Pharmacy** (role `pharmacist`): `/dashboard/rx-queue` lists hand-outs waiting, oldest first.
+  The pharmacist checks the person's ID and marks it handed out, or not (with a reason).
+  Opening a hand-out is logged and shows in the patient's "Who opened my record".
+- **Repeats**: the patient (or a family member with "see and act") asks for a repeat under
+  "My medicines" after the first hand-out. A doctor approves it (it goes to the pharmacy) or
+  declines it with a reason. The database allows one open hand-out per prescription and never
+  more repeats than allowed, also when two requests come at once.
+- Emails never name the medicine. Replace the starting list with the hospital formulary,
+  checked by a pharmacist, before real use. Allergies and interaction checks are not built yet.
+
 Code: `src/server/family/`, `src/components/family/`, rules in `src/lib/family/`.
 
 ## Useful commands
