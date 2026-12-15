@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CalendarCheck, CalendarClock, ClipboardList, FileSearch, FlaskConical, IdCard, ShieldCheck, Users } from "lucide-react";
+import { CalendarCheck, CalendarClock, ClipboardList, FileSearch, FlaskConical, IdCard, Pill, ShieldCheck, Users } from "lucide-react";
 import { STAFF_IDLE_MINUTES, STAFF_SESSION_HOURS } from "@/config/roles";
 import { PageHeader, Panel } from "@/components/dashboard/page-header";
 import { Button } from "@/components/ui/button";
@@ -12,9 +12,11 @@ export function StaffOverview({
   isClinical,
   isDoctor,
   isLab,
+  isPharmacist,
   reviewsWaiting,
   visitsToday,
   labWaiting,
+  pharmacyWaiting,
 }: {
   name: string;
   isAdmin: boolean;
@@ -22,9 +24,12 @@ export function StaffOverview({
   isClinical: boolean;
   isDoctor: boolean;
   isLab: boolean;
+  isPharmacist: boolean;
   reviewsWaiting: number;
   /** Lab orders waiting for the lab. */
   labWaiting: number;
+  /** Hand-outs waiting at the pharmacy. */
+  pharmacyWaiting: number;
   /** Booked visits today: the doctor's own, or all of them for reception. */
   visitsToday: number;
 }) {
@@ -72,6 +77,28 @@ export function StaffOverview({
             </p>
             <Button asChild variant="soft" size="sm" className="mt-4">
               <Link href="/dashboard/results">Open lab results</Link>
+            </Button>
+          </Panel>
+        )}
+        {isPharmacist && (
+          <Panel title="Pharmacy queue">
+            <Pill className="size-8 text-primary" aria-hidden />
+            <p className="mt-3 text-sm text-muted-foreground">
+              {pharmacyWaiting === 0 ? "Nothing to hand out." : `${pharmacyWaiting} ${pharmacyWaiting === 1 ? "medicine is" : "medicines are"} waiting to be handed out.`}
+            </p>
+            <Button asChild variant={pharmacyWaiting ? "primary" : "soft"} size="sm" className="mt-4">
+              <Link href="/dashboard/rx-queue">Open pharmacy queue</Link>
+            </Button>
+          </Panel>
+        )}
+        {isClinical && (
+          <Panel title="Prescriptions">
+            <Pill className="size-8 text-primary" aria-hidden />
+            <p className="mt-3 text-sm text-muted-foreground">
+              Repeat requests from your patients{isDoctor ? ", to approve or decline. Prescribe on the patient's record." : ". A doctor approves them."}
+            </p>
+            <Button asChild variant="soft" size="sm" className="mt-4">
+              <Link href="/dashboard/prescriptions">Open prescriptions</Link>
             </Button>
           </Panel>
         )}

@@ -6,6 +6,8 @@ import { z } from "zod";
 import { PageHeader, Panel } from "@/components/dashboard/page-header";
 import { FamilyVisitList, LeaveButton } from "@/components/family/family-forms";
 import { LabOrderView } from "@/components/lab/lab-order-view";
+import { RepeatButton } from "@/components/prescriptions/prescription-forms";
+import { PrescriptionView } from "@/components/prescriptions/prescription-view";
 import { ConversationList } from "@/components/messages/conversation-list";
 import { NewConversationForm } from "@/components/messages/new-conversation-form";
 import { NoteView } from "@/components/notes/note-view";
@@ -17,6 +19,7 @@ import { FAMILY_LEVELS, FAMILY_RELATIONS, type FamilyLevel, type FamilyRelation 
 import { REPLY_PROMISE } from "@/config/messages";
 import { familyVisits, logFamilyView, myAccess } from "@/server/family/family";
 import { listLabOrdersForPatient } from "@/server/lab/lab";
+import { listPrescriptionsForPatient } from "@/server/prescriptions/prescriptions";
 import { hospitalTime } from "@/server/hospital-time";
 import { departmentsForPatient, listConversations } from "@/server/messages/messages";
 import { listNotesForPatient } from "@/server/notes/notes";
@@ -36,12 +39,13 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
 
   const canAct = access.level === "act";
   const actor = { kind: "family" as const, userId: user.id, patientId: access.patientId, accessId: access.id, canAct };
-  const [visits, notes, conversations, departments, labOrders] = await Promise.all([
+  const [visits, notes, conversations, departments, labOrders, medicines] = await Promise.all([
     familyVisits(access.patientId, access.patient.userId),
     listNotesForPatient(access.patientId),
     listConversations(actor),
     canAct ? departmentsForPatient(access.patientId) : Promise.resolve([]),
     listLabOrdersForPatient(access.patientId),
+    listPrescriptionsForPatient(access.patientId),
   ]);
   await logFamilyView(user.id, access);
 
@@ -72,6 +76,15 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
               </Button>
             )}
             {canAct && <p className="mt-2 text-xs text-muted-foreground">On the doctor&apos;s page, choose {access.patient.givenName} under &ldquo;Who is the visit for?&rdquo;.</p>}
+          </Panel>
+          <Panel title="Medicines">
+            <div className="space-y-4">
+              {medicines.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No medicines yet.</p>
+              ) : (
+                medicines.map((rx) => <PrescriptionView key={rx.id} rx={rx} forPatient footer={canAct ? <RepeatButton rx={rx} forAccess={access.id} /> : null} />)
+              )}
+            </div>
           </Panel>
           <Panel title="Lab results">
             <div className="space-y-4">

@@ -6,6 +6,7 @@ import { getDb } from "@/server/db";
 import { listNotesForPatient } from "@/server/notes/notes";
 import { listLabOrdersForPatient } from "@/server/lab/lab";
 import { exportConversations } from "@/server/messages/messages";
+import { listPrescriptionsForPatient } from "@/server/prescriptions/prescriptions";
 import { listGranted, listHeld } from "@/server/family/family";
 import { getContactDetails, listRecordAccess } from "@/server/privacy/profile";
 import { getSession } from "@/server/session";
@@ -90,7 +91,7 @@ export async function GET() {
 
   const now = new Date();
   const data = {
-    about: `Your data from your ${site.name} online account, made on ${now.toISOString()}. It includes the signed visit notes, the lab results released to you and the messages with your care team. The rest of your medical record (for example letters and images) is kept by the hospital; ask our data protection officer at ${site.email} for a copy.`,
+    about: `Your data from your ${site.name} online account, made on ${now.toISOString()}. It includes the signed visit notes, the lab results released to you, your medicines and the messages with your care team. The rest of your medical record (for example letters and images) is kept by the hospital; ask our data protection officer at ${site.email} for a copy.`,
     account: user,
     contactDetails: Object.values(contact).some(Boolean) ? contact : null,
     hospitalRecord: patient
@@ -129,6 +130,29 @@ export async function GET() {
           cancelled: o.cancelled ?? undefined,
           cancelReason: o.cancelReason || undefined,
           values: o.results.flatMap((g) => g.rows.map((r) => ({ test: g.test, name: r.name, value: r.value, unit: r.unit, normalRange: r.range, mark: r.flag }))),
+        }))
+      : [],
+    medicines: patient
+      ? (await listPrescriptionsForPatient(patient.id)).map((rx) => ({
+          medicine: rx.medicine,
+          form: rx.form,
+          dose: rx.dose,
+          amountEachTime: rx.amount,
+          for: rx.reason || undefined,
+          prescribed: rx.prescribed,
+          prescribedBy: rx.prescribedBy,
+          status: rx.status,
+          stopped: rx.stopped ?? undefined,
+          stopReason: rx.stopReason || undefined,
+          repeatsAllowed: rx.repeatsAllowed,
+          repeatsLeft: rx.repeatsLeft,
+          handOuts: rx.fills.map((f) => ({
+            kind: f.kind,
+            status: f.statusLabel,
+            date: f.when,
+            handedOut: f.handled ?? undefined,
+            reason: f.declineReason || f.pharmacyReason || undefined,
+          })),
         }))
       : [],
     messages: patient ? await exportConversations(patient.id) : [],

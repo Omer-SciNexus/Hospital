@@ -72,6 +72,12 @@ model User {
   labOrdersResulted    LabOrder[]            @relation("LabResultedBy")
   labOrdersReleased    LabOrder[]            @relation("LabReleasedBy")
   labOrdersCancelled   LabOrder[]            @relation("LabCancelledBy")
+  /// Prescriptions: written and stopped (doctors), hand-outs asked for, decided and handed out.
+  prescriptionsWritten Prescription[]        @relation("RxPrescribedBy")
+  prescriptionsStopped Prescription[]        @relation("RxStoppedBy")
+  fillsRequested       PrescriptionFill[]    @relation("FillRequestedBy")
+  fillsDecided         PrescriptionFill[]    @relation("FillDecidedBy")
+  fillsHandled         PrescriptionFill[]    @relation("FillHandledBy")
 
   @@map("users")
 }
@@ -141,6 +147,7 @@ model Patient {
   conversations   Conversation[]
   familyAccess    FamilyAccess[]
   labOrders       LabOrder[]
+  prescriptions   Prescription[]
 
   @@index([familyName, birthDate])
   @@map("patients")
@@ -679,4 +686,74 @@ model LabResult {
 
   @@unique([orderId, analyteCode])
   @@map("lab_results")
+}
+
+/// A medicine a doctor prescribed for a patient. What was prescribed never changes; a doctor
+/// can only stop it. Kept with the hospital record. Hand-written SQL in the migration: CHECKs
+/// and triggers (see there).
+model Prescription {
+  id             String             @id @default(uuid(7)) @db.Uuid
+  patientId      String             @db.Uuid
+  patient        Patient            @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  /// Code from src/config/medicines.ts, with name, strength and form copied from there.
+  medicineCode   String
+  medicineName   String
+  strength       String
+  form           String
+  unit           String
+  /// The doctor's instructions for the patient, for example "1 tablet twice a day".
+  dose           String
+  /// How many units are handed out each time.
+  quantity       Int
+  /// How many repeats the patient may ask for (each needs a doctor's yes).
+  repeatsAllowed Int                @default(0)
+  /// What it is for, in plain words (optional, shown to the patient).
+  reason         String             @default("")
+  /// A note for the pharmacy (optional).
+  pharmacyNote   String             @default("")
+  department     String?
+  prescribedById String?
+  prescribedBy   User?              @relation("RxPrescribedBy", fields: [prescribedById], references: [id], onDelete: SetNull)
+  createdAt      DateTime           @default(now()) @db.Timestamptz(3)
+  /// active or stopped.
+  status         String             @default("active")
+  stoppedAt      DateTime?          @db.Timestamptz(3)
+  stoppedById    String?
+  stoppedBy      User?              @relation("RxStoppedBy", fields: [stoppedById], references: [id], onDelete: SetNull)
+  stopReason     String             @default("")
+  fills          PrescriptionFill[]
+
+  @@index([patientId, createdAt])
+  @@map("prescriptions")
+}
+
+/// One hand-out of a prescription at the hospital pharmacy: the first one, or a repeat.
+model PrescriptionFill {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  prescriptionId String       @db.Uuid
+  prescription   Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Restrict)
+  /// first or repeat.
+  kind           String
+  /// requested, to_dispense, dispensed, declined, not_dispensed or cancelled.
+  status         String
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  /// Repeats: who asked (the patient, or a family member who may act).
+  requestedById  String?
+  requestedBy    User?        @relation("FillRequestedBy", fields: [requestedById], references: [id], onDelete: SetNull)
+  /// patient or family.
+  requestedRole  String?
+  /// Repeats: the doctor who approved or declined.
+  decidedAt      DateTime?    @db.Timestamptz(3)
+  decidedById    String?
+  decidedBy      User?        @relation("FillDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
+  declineReason  String       @default("")
+  /// The pharmacist who handed it out, or did not.
+  handledAt      DateTime?    @db.Timestamptz(3)
+  handledById    String?
+  handledBy      User?        @relation("FillHandledBy", fields: [handledById], references: [id], onDelete: SetNull)
+  pharmacyReason String       @default("")
+
+  @@index([prescriptionId, createdAt])
+  @@index([status, createdAt])
+  @@map("prescription_fills")
 }
