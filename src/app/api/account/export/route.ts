@@ -4,6 +4,7 @@ import { describeDevice } from "@/lib/device";
 import { audit } from "@/server/audit";
 import { getDb } from "@/server/db";
 import { listNotesForPatient } from "@/server/notes/notes";
+import { listLabOrdersForPatient } from "@/server/lab/lab";
 import { exportConversations } from "@/server/messages/messages";
 import { listGranted, listHeld } from "@/server/family/family";
 import { getContactDetails, listRecordAccess } from "@/server/privacy/profile";
@@ -89,7 +90,7 @@ export async function GET() {
 
   const now = new Date();
   const data = {
-    about: `Your data from your ${site.name} online account, made on ${now.toISOString()}. It includes the signed visit notes and the messages with your care team. The rest of your medical record (results, letters) is kept by the hospital; ask our data protection officer at ${site.email} for a copy.`,
+    about: `Your data from your ${site.name} online account, made on ${now.toISOString()}. It includes the signed visit notes, the lab results released to you and the messages with your care team. The rest of your medical record (for example letters and images) is kept by the hospital; ask our data protection officer at ${site.email} for a copy.`,
     account: user,
     contactDetails: Object.values(contact).some(Boolean) ? contact : null,
     hospitalRecord: patient
@@ -114,6 +115,20 @@ export async function GET() {
           treatmentAndAdvice: n.treatment,
           nextSteps: n.nextSteps,
           corrections: n.corrections.map((c) => ({ added: c.when, by: c.author, text: c.text })),
+        }))
+      : [],
+    // Values only once released, as in the portal; open orders are listed without values.
+    labResults: patient
+      ? (await listLabOrdersForPatient(patient.id)).map((o) => ({
+          tests: o.tests,
+          ordered: o.ordered,
+          orderedBy: o.orderedBy,
+          status: o.status,
+          released: o.released,
+          comment: o.comment || undefined,
+          cancelled: o.cancelled ?? undefined,
+          cancelReason: o.cancelReason || undefined,
+          values: o.results.flatMap((g) => g.rows.map((r) => ({ test: g.test, name: r.name, value: r.value, unit: r.unit, normalRange: r.range, mark: r.flag }))),
         }))
       : [],
     messages: patient ? await exportConversations(patient.id) : [],

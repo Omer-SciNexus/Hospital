@@ -15,12 +15,14 @@ export default async function DashboardHome({ searchParams }: { searchParams: Pr
     const isAdmin = hasRole(user.roles, "admin");
     const isReception = hasRole(user.roles, "reception");
     const isDoctor = hasRole(user.roles, "doctor");
+    const isLab = hasRole(user.roles, "lab");
     const today = dayRange(todayInHospital());
-    const [reviewsWaiting, visitsToday] = await Promise.all([
+    const [reviewsWaiting, visitsToday, labWaiting] = await Promise.all([
       isAdmin ? getDb().emergencyAccess.count({ where: { reviewedAt: null } }) : 0,
       isReception || isDoctor
         ? getDb().appointment.count({ where: { status: { not: "cancelled" }, startsAt: { gte: today.from, lt: today.to }, ...(isReception ? {} : { doctorId: user.id }) } })
         : 0,
+      isLab ? getDb().labOrder.count({ where: { status: "ordered" } }) : 0,
     ]);
     return (
       <StaffOverview
@@ -29,6 +31,8 @@ export default async function DashboardHome({ searchParams }: { searchParams: Pr
         isReception={isReception}
         isClinical={!!clinicalRoleOf(user.roles)}
         isDoctor={isDoctor}
+        isLab={isLab}
+        labWaiting={labWaiting}
         reviewsWaiting={reviewsWaiting}
         visitsToday={visitsToday}
       />

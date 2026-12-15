@@ -24,7 +24,7 @@ model User {
   image                   String?
   createdAt               DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt               DateTime  @updatedAt @db.Timestamptz(3)
-  /// patient, doctor, nurse, admin, pharmacist, billing, reception. Never set from a form.
+  /// patient, doctor, nurse, admin, pharmacist, lab, billing, reception. Never set from a form.
   roles                   String[]  @default(["patient"])
   /// The privacy notice version this person accepted at sign-up (src/config/legal.ts).
   privacyNoticeVersion    String?
@@ -67,6 +67,11 @@ model User {
   /// Family access: records this person may see for someone else, and access they gave.
   familyAccessHeld     FamilyAccess[]        @relation("FamilyAccessHolder")
   familyAccessGranted  FamilyAccess[]        @relation("FamilyAccessGranter")
+  /// Lab tests: ordered (doctors, nurses), finished (lab), released (doctors), cancelled.
+  labOrdersOrdered     LabOrder[]            @relation("LabOrderedBy")
+  labOrdersResulted    LabOrder[]            @relation("LabResultedBy")
+  labOrdersReleased    LabOrder[]            @relation("LabReleasedBy")
+  labOrdersCancelled   LabOrder[]            @relation("LabCancelledBy")
 
   @@map("users")
 }
@@ -135,6 +140,7 @@ model Patient {
   visitNotes      VisitNote[]
   conversations   Conversation[]
   familyAccess    FamilyAccess[]
+  labOrders       LabOrder[]
 
   @@index([familyName, birthDate])
   @@map("patients")
@@ -610,4 +616,67 @@ model FamilyAccess {
   @@index([patientId, endedAt])
   @@index([userId, endedAt])
   @@map("family_access")
+}
+
+/// A lab test order for a patient. The lab enters the values, a doctor releases them to the
+/// patient (or they are released after LAB_AUTO_RELEASE_DAYS). Kept with the hospital record.
+/// Hand-written SQL in the migration: CHECKs, and a trigger that keeps released and cancelled
+/// orders as they are.
+model LabOrder {
+  id             String      @id @default(uuid(7)) @db.Uuid
+  patientId      String      @db.Uuid
+  patient        Patient     @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  /// Test codes from src/config/lab.ts.
+  tests          String[]
+  urgent         Boolean     @default(false)
+  /// A short note for the lab, for example "fasting since 8 pm".
+  note           String      @default("")
+  /// Department slug of the person who ordered, when they have one.
+  department     String?
+  orderedById    String?
+  orderedBy      User?       @relation("LabOrderedBy", fields: [orderedById], references: [id], onDelete: SetNull)
+  /// doctor or nurse.
+  orderedRole    String
+  createdAt      DateTime    @default(now()) @db.Timestamptz(3)
+  /// ordered, resulted, released or cancelled.
+  status         String      @default("ordered")
+  resultedAt     DateTime?   @db.Timestamptz(3)
+  resultedById   String?
+  resultedBy     User?       @relation("LabResultedBy", fields: [resultedById], references: [id], onDelete: SetNull)
+  releasedAt     DateTime?   @db.Timestamptz(3)
+  releasedById   String?
+  releasedBy     User?       @relation("LabReleasedBy", fields: [releasedById], references: [id], onDelete: SetNull)
+  /// True when nobody released it and it was shown to the patient after LAB_AUTO_RELEASE_DAYS.
+  autoReleased   Boolean     @default(false)
+  /// The doctor's words for the patient, written when releasing.
+  releaseComment String      @default("")
+  cancelledAt    DateTime?   @db.Timestamptz(3)
+  cancelledById  String?
+  cancelledBy    User?       @relation("LabCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
+  cancelReason   String      @default("")
+  results        LabResult[]
+
+  @@index([patientId, createdAt])
+  @@index([status, createdAt])
+  @@map("lab_orders")
+}
+
+/// One value of a lab order. Can change only while the order waits for the lab.
+model LabResult {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  orderId     String   @db.Uuid
+  order       LabOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  testCode    String
+  analyteCode String
+  value       Decimal  @db.Decimal(14, 4)
+  /// Unit and normal range as they were when the value was saved.
+  unit        String
+  refLow      Decimal? @db.Decimal(14, 4)
+  refHigh     Decimal? @db.Decimal(14, 4)
+  /// normal, low or high.
+  flag        String
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([orderId, analyteCode])
+  @@map("lab_results")
 }

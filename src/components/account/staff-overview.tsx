@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CalendarCheck, CalendarClock, ClipboardList, FileSearch, IdCard, ShieldCheck, Users } from "lucide-react";
+import { CalendarCheck, CalendarClock, ClipboardList, FileSearch, FlaskConical, IdCard, ShieldCheck, Users } from "lucide-react";
 import { STAFF_IDLE_MINUTES, STAFF_SESSION_HOURS } from "@/config/roles";
 import { PageHeader, Panel } from "@/components/dashboard/page-header";
 import { Button } from "@/components/ui/button";
@@ -11,15 +11,20 @@ export function StaffOverview({
   isReception,
   isClinical,
   isDoctor,
+  isLab,
   reviewsWaiting,
   visitsToday,
+  labWaiting,
 }: {
   name: string;
   isAdmin: boolean;
   isReception: boolean;
   isClinical: boolean;
   isDoctor: boolean;
+  isLab: boolean;
   reviewsWaiting: number;
+  /** Lab orders waiting for the lab. */
+  labWaiting: number;
   /** Booked visits today: the doctor's own, or all of them for reception. */
   visitsToday: number;
 }) {
@@ -56,6 +61,28 @@ export function StaffOverview({
             <p className="mt-3 text-sm text-muted-foreground">Your care team, your departments&apos; patients, and search.</p>
             <Button asChild variant="soft" size="sm" className="mt-4">
               <Link href="/dashboard/patients">Open patients</Link>
+            </Button>
+          </Panel>
+        )}
+        {isClinical && (
+          <Panel title="Lab results">
+            <FlaskConical className="size-8 text-primary" aria-hidden />
+            <p className="mt-3 text-sm text-muted-foreground">
+              Results from the lab for your patients{isDoctor ? ". Check them and release them to the patient." : ", and the tests you ordered."}
+            </p>
+            <Button asChild variant="soft" size="sm" className="mt-4">
+              <Link href="/dashboard/results">Open lab results</Link>
+            </Button>
+          </Panel>
+        )}
+        {isLab && (
+          <Panel title="Lab queue">
+            <FlaskConical className="size-8 text-primary" aria-hidden />
+            <p className="mt-3 text-sm text-muted-foreground">
+              {labWaiting === 0 ? "No lab orders waiting." : `${labWaiting} lab ${labWaiting === 1 ? "order is" : "orders are"} waiting.`}
+            </p>
+            <Button asChild variant={labWaiting ? "primary" : "soft"} size="sm" className="mt-4">
+              <Link href="/dashboard/lab-queue">Open lab queue</Link>
             </Button>
           </Panel>
         )}

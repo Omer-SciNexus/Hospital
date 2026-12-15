@@ -1,5 +1,5 @@
 /** Roles stored on an account. One person can have several (for example doctor + admin). */
-export const STAFF_ROLES = ["doctor", "nurse", "admin", "pharmacist", "billing", "reception"] as const;
+export const STAFF_ROLES = ["doctor", "nurse", "admin", "pharmacist", "lab", "billing", "reception"] as const;
 export const ALL_ROLES = ["patient", ...STAFF_ROLES] as const;
 
 export type StaffRole = (typeof STAFF_ROLES)[number];
@@ -10,7 +10,8 @@ export const roleLabels: Record<AccountRole, string> = {
   doctor: "Doctor",
   nurse: "Nurse",
   admin: "Admin",
-  pharmacist: "Pharmacist / Lab",
+  pharmacist: "Pharmacist",
+  lab: "Lab",
   billing: "Billing / Insurance",
   reception: "Reception",
 };

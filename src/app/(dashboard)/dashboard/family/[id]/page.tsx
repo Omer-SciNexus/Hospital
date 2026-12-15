@@ -5,6 +5,7 @@ import { ArrowLeft, CalendarPlus } from "lucide-react";
 import { z } from "zod";
 import { PageHeader, Panel } from "@/components/dashboard/page-header";
 import { FamilyVisitList, LeaveButton } from "@/components/family/family-forms";
+import { LabOrderView } from "@/components/lab/lab-order-view";
 import { ConversationList } from "@/components/messages/conversation-list";
 import { NewConversationForm } from "@/components/messages/new-conversation-form";
 import { NoteView } from "@/components/notes/note-view";
@@ -15,6 +16,7 @@ import { DEMO_MODE } from "@/config/demo";
 import { FAMILY_LEVELS, FAMILY_RELATIONS, type FamilyLevel, type FamilyRelation } from "@/config/family";
 import { REPLY_PROMISE } from "@/config/messages";
 import { familyVisits, logFamilyView, myAccess } from "@/server/family/family";
+import { listLabOrdersForPatient } from "@/server/lab/lab";
 import { hospitalTime } from "@/server/hospital-time";
 import { departmentsForPatient, listConversations } from "@/server/messages/messages";
 import { listNotesForPatient } from "@/server/notes/notes";
@@ -34,11 +36,12 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
 
   const canAct = access.level === "act";
   const actor = { kind: "family" as const, userId: user.id, patientId: access.patientId, accessId: access.id, canAct };
-  const [visits, notes, conversations, departments] = await Promise.all([
+  const [visits, notes, conversations, departments, labOrders] = await Promise.all([
     familyVisits(access.patientId, access.patient.userId),
     listNotesForPatient(access.patientId),
     listConversations(actor),
     canAct ? departmentsForPatient(access.patientId) : Promise.resolve([]),
+    listLabOrdersForPatient(access.patientId),
   ]);
   await logFamilyView(user.id, access);
 
@@ -69,6 +72,11 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
               </Button>
             )}
             {canAct && <p className="mt-2 text-xs text-muted-foreground">On the doctor&apos;s page, choose {access.patient.givenName} under &ldquo;Who is the visit for?&rdquo;.</p>}
+          </Panel>
+          <Panel title="Lab results">
+            <div className="space-y-4">
+              {labOrders.length === 0 ? <p className="text-sm text-muted-foreground">No lab tests yet.</p> : labOrders.map((o) => <LabOrderView key={o.id} order={o} forPatient />)}
+            </div>
           </Panel>
           <Panel title="Visit notes">
             <div className="space-y-4">
