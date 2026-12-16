@@ -14,6 +14,7 @@ const messages: NavItem = { label: "Messages", href: "/dashboard/messages", icon
 const family: NavItem = { label: "Family access", href: "/dashboard/family", icon: "HeartHandshake" };
 const myNotes: NavItem = { label: "My visit notes", href: "/dashboard/records", icon: "NotebookPen" };
 const myResults: NavItem = { label: "My lab results", href: "/dashboard/results", icon: "FlaskConical" };
+const myVitals: NavItem = { label: "My vital signs", href: "/dashboard/vitals", icon: "Activity" };
 const labResults: NavItem = { label: "Lab results", href: "/dashboard/results", icon: "FlaskConical" };
 const labQueue: NavItem = { label: "Lab queue", href: "/dashboard/lab-queue", icon: "FlaskConical" };
 const myMedicines: NavItem = { label: "My medicines", href: "/dashboard/prescriptions", icon: "Pill" };
@@ -32,7 +33,7 @@ const visits: NavItem = { label: "Visits", href: "/dashboard/visits", icon: "Cal
 const doctorsAdmin: NavItem = { label: "Doctors", href: "/dashboard/doctors", icon: "Stethoscope" };
 const settings: NavItem = { label: "Account & security", href: "/dashboard/settings", icon: "ShieldCheck" };
 
-const ALL_LIVE: NavItem[] = [overview, appointments, messages, myNotes, myResults, labQueue, myMedicines, pharmacyQueue, family, myRecord, profile, schedule, doctorProfile, patients, visits, reception, staffAccounts, doctorsAdmin, accessReview, settings, privacy];
+const ALL_LIVE: NavItem[] = [overview, appointments, messages, myNotes, myResults, myVitals, labQueue, myMedicines, pharmacyQueue, family, myRecord, profile, schedule, doctorProfile, patients, visits, reception, staffAccounts, doctorsAdmin, accessReview, settings, privacy];
 
 /** Live screens that have pages below them, for example /dashboard/reception/<record>. */
 const LIVE_SECTIONS = [reception.href, patients.href, doctorsAdmin.href, messages.href, family.href, labQueue.href, pharmacyQueue.href];
@@ -47,7 +48,7 @@ export function isLiveDashboardPath(path: string) {
 export function accountNavFor(roles: readonly string[]): NavItem[] {
   return [
     overview,
-    ...(hasRole(roles, "patient") && !clinicalRoleOf(roles) ? [appointments, messages, myNotes, myResults, myMedicines, family, myRecord, profile] : []),
+    ...(hasRole(roles, "patient") && !clinicalRoleOf(roles) ? [appointments, messages, myNotes, myResults, myVitals, myMedicines, family, myRecord, profile] : []),
     // Staff who are also patients use messages, lab results and medicines as staff (see those pages).
     ...(hasRole(roles, "patient") && clinicalRoleOf(roles) ? [appointments, myNotes, family, myRecord, profile] : []),
     ...(hasRole(roles, "doctor") ? [schedule, doctorProfile] : []),

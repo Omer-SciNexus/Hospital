@@ -87,7 +87,7 @@ test("forgot password with an unknown email looks the same and sends nothing", a
 });
 
 test("real mode closes the screens that still run on demo data", async () => {
-  for (const path of ["/dashboard/invoices", "/dashboard/orders", "/dashboard/vitals"]) {
+  for (const path of ["/dashboard/invoices", "/dashboard/orders", "/dashboard/ward"]) {
     await pia.go(path);
     expect(pia.path(), path).toBe("/dashboard");
   }
