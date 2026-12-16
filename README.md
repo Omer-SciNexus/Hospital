@@ -372,6 +372,31 @@ Allergies and alerts are shown at the top of the patient record (lists in
 
 Code: `src/server/allergies/`, `src/components/allergies/`, rules in `src/lib/allergies/`.
 
+### Vital signs
+
+Doctors and nurses record vital signs in the "Vital signs" panel of the patient record (limits
+and texts in `src/config/vitals.ts`).
+
+- **A set**: breathing rate, SpO2 (and "on oxygen"), blood pressure, pulse, how awake (ACVPU),
+  temperature, weight and pain; at least one value. Values outside sane limits are refused as
+  typing mistakes (also by the database). A set measured earlier can be typed in up to 24 hours
+  later (hospital time).
+- **NEWS2**: when a set has every value it needs, the app works out the NEWS2 score (SpO2 scale 1;
+  scale 2 is not built yet) and its band. The form shows the score while typing. A score of 5 or
+  more, or one value scoring 3, puts the patient on "Warning scores to review" on
+  `/dashboard/patients` (and a count on the staff home page) until a doctor clicks "I have seen
+  the patient". After saving, the nurse gets a message to call the doctor: the list does not
+  replace a call.
+- **Patients and family members** see the values and charts under "My vital signs"
+  (`/dashboard/vitals`) and on the family page, but not the score.
+- **Mistakes**: a wrong set is marked "entered in error" with a reason. It stays visible, crossed
+  out, and leaves the charts and the score. Nothing is deleted or changed (database trigger).
+- The audit trail has ids only (`vitals.recorded`, `vitals.entered_in_error`, `vitals.reviewed`).
+  The data download includes the vital signs (without the score). The ward team should check the
+  limits and the review rule against the hospital's escalation policy before real use.
+
+Code: `src/server/vitals/`, `src/components/vitals/`, rules in `src/lib/vitals/`.
+
 ## Useful commands
 
 | Command | What it does |

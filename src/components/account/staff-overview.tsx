@@ -17,6 +17,7 @@ export function StaffOverview({
   visitsToday,
   labWaiting,
   pharmacyWaiting,
+  scoresWaiting,
 }: {
   name: string;
   isAdmin: boolean;
@@ -30,6 +31,8 @@ export function StaffOverview({
   labWaiting: number;
   /** Hand-outs waiting at the pharmacy. */
   pharmacyWaiting: number;
+  /** Patients whose NEWS2 warning score waits for a doctor. */
+  scoresWaiting: number;
   /** Booked visits today: the doctor's own, or all of them for reception. */
   visitsToday: number;
 }) {
@@ -64,7 +67,12 @@ export function StaffOverview({
           <Panel title="Patients">
             <Users className="size-8 text-primary" aria-hidden />
             <p className="mt-3 text-sm text-muted-foreground">Your care team, your departments&apos; patients, and search.</p>
-            <Button asChild variant="soft" size="sm" className="mt-4">
+            {scoresWaiting > 0 && (
+              <p className="mt-2 text-sm font-semibold text-red-700 dark:text-red-300">
+                {scoresWaiting} {scoresWaiting === 1 ? "patient has a warning score" : "patients have a warning score"} (NEWS2) waiting for a doctor.
+              </p>
+            )}
+            <Button asChild variant={scoresWaiting ? "primary" : "soft"} size="sm" className="mt-4">
               <Link href="/dashboard/patients">Open patients</Link>
             </Button>
           </Panel>

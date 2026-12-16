@@ -8,6 +8,7 @@ import { listLabOrdersForPatient } from "@/server/lab/lab";
 import { exportConversations } from "@/server/messages/messages";
 import { listPrescriptionsForPatient } from "@/server/prescriptions/prescriptions";
 import { allergyOverview } from "@/server/allergies/allergies";
+import { listVitalsForPatient } from "@/server/vitals/vitals";
 import { listGranted, listHeld } from "@/server/family/family";
 import { getContactDetails, listRecordAccess } from "@/server/privacy/profile";
 import { getSession } from "@/server/session";
@@ -92,7 +93,7 @@ export async function GET() {
 
   const now = new Date();
   const data = {
-    about: `Your data from your ${site.name} online account, made on ${now.toISOString()}. It includes the signed visit notes, the lab results released to you, your medicines, your allergies and alerts and the messages with your care team. The rest of your medical record (for example letters and images) is kept by the hospital; ask our data protection officer at ${site.email} for a copy.`,
+    about: `Your data from your ${site.name} online account, made on ${now.toISOString()}. It includes the signed visit notes, the lab results released to you, your medicines, your allergies and alerts, your vital signs and the messages with your care team. The rest of your medical record (for example letters and images) is kept by the hospital; ask our data protection officer at ${site.email} for a copy.`,
     account: user,
     contactDetails: Object.values(contact).some(Boolean) ? contact : null,
     hospitalRecord: patient
@@ -173,6 +174,23 @@ export async function GET() {
           lastChecked: o.lastCheck?.when ?? null,
         }))
       : null,
+    vitalSigns: patient
+      ? (await listVitalsForPatient(patient.id, 100_000)).map((v) => ({
+          measured: v.when,
+          breathingPerMinute: v.respRate ?? undefined,
+          oxygenSaturationPercent: v.spo2 ?? undefined,
+          onOxygen: v.onOxygen || undefined,
+          bloodPressure: v.systolic !== null ? `${v.systolic}/${v.diastolic} mmHg` : undefined,
+          pulsePerMinute: v.pulse ?? undefined,
+          howAwake: v.consciousnessLabel ?? undefined,
+          temperatureCelsius: v.temperature ?? undefined,
+          weightKg: v.weightKg ?? undefined,
+          pain: v.painScore ?? undefined,
+          note: v.note || undefined,
+          by: v.recordedBy,
+          enteredInError: v.enteredInError ?? undefined,
+        }))
+      : [],
     messages: patient ? await exportConversations(patient.id) : [],
     familyAccess: {
       whoCanSeeMyRecord: patient

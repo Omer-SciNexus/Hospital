@@ -8,6 +8,7 @@ import { StaffLab } from "@/components/lab/staff-lab";
 import { RecordMessages } from "@/components/messages/record-messages";
 import { StaffPrescriptions } from "@/components/prescriptions/prescription-forms";
 import { StaffNotes } from "@/components/notes/staff-notes";
+import { StaffVitals } from "@/components/vitals/vitals-forms";
 import { BreakGlass, ClinicalRecord } from "@/components/patients/clinical-record";
 import { CLINICAL_ROLES, clinicalRoleOf } from "@/config/access";
 import { DEMO_MODE } from "@/config/demo";
@@ -23,6 +24,7 @@ import { listNotesForStaff, noteVisitChoices } from "@/server/notes/notes";
 import { getPatientAccess } from "@/server/patients/access";
 import { listPrescriptionsForStaff } from "@/server/prescriptions/prescriptions";
 import { requireAnyRole } from "@/server/session";
+import { listVitalsForStaff } from "@/server/vitals/vitals";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   // In real mode the title never shows a patient's name (it lands in browser history).
@@ -60,7 +62,7 @@ export default async function Page({ params, searchParams }: Props) {
     return <BreakGlass patient={shown} />;
   }
 
-  const [departments, careTeam, contact, notes, visits, conversations, labOrders, prescriptions, allergies] = await Promise.all([
+  const [departments, careTeam, contact, notes, visits, conversations, labOrders, prescriptions, allergies, vitals] = await Promise.all([
     db.departmentCare.findMany({ where: { patientId: patient.id, endedAt: null }, select: { department: true, startedAt: true }, orderBy: { startedAt: "asc" } }),
     db.careTeamMember.findMany({
       where: { patientId: patient.id, endedAt: null },
@@ -74,6 +76,7 @@ export default async function Page({ params, searchParams }: Props) {
     listLabOrdersForStaff(patient.id),
     listPrescriptionsForStaff(patient.id),
     allergyOverview(patient.id),
+    listVitalsForStaff(patient.id),
   ]);
   const activeAllergies = allergies.allergies.filter((a) => a.status === "reported" || a.status === "confirmed");
   const safety = {
@@ -110,6 +113,7 @@ export default async function Page({ params, searchParams }: Props) {
       linked={!!contact?.userId}
       careTeam={careTeam.map((m) => ({ name: m.user.name, role: m.role, since: m.addedAt.toISOString(), isMe: m.userId === user.id }))}
       allergies={<StaffAllergies patientId={patient.id} overview={allergies} />}
+      vitals={<StaffVitals patientId={patient.id} sets={vitals} isDoctor={role === "doctor"} />}
       notes={
         <StaffNotes
           patientId={patient.id}
