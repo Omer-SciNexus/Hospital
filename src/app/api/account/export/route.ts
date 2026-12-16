@@ -4,6 +4,7 @@ import { describeDevice } from "@/lib/device";
 import { audit } from "@/server/audit";
 import { getDb } from "@/server/db";
 import { listNotesForPatient } from "@/server/notes/notes";
+import { staysForPatient } from "@/server/stays/stays";
 import { listLabOrdersForPatient } from "@/server/lab/lab";
 import { exportConversations } from "@/server/messages/messages";
 import { listPrescriptionsForPatient } from "@/server/prescriptions/prescriptions";
@@ -93,7 +94,7 @@ export async function GET() {
 
   const now = new Date();
   const data = {
-    about: `Your data from your ${site.name} online account, made on ${now.toISOString()}. It includes the signed visit notes, the lab results released to you, your medicines, your allergies and alerts, your vital signs and the messages with your care team. The rest of your medical record (for example letters and images) is kept by the hospital; ask our data protection officer at ${site.email} for a copy.`,
+    about: `Your data from your ${site.name} online account, made on ${now.toISOString()}. It includes the signed visit notes, the lab results released to you, your medicines, your allergies and alerts, your vital signs, your hospital stays with their discharge letters and the messages with your care team. The rest of your medical record (for example letters and images) is kept by the hospital; ask our data protection officer at ${site.email} for a copy.`,
     account: user,
     contactDetails: Object.values(contact).some(Boolean) ? contact : null,
     hospitalRecord: patient
@@ -107,9 +108,20 @@ export async function GET() {
         }
       : null,
     whoOpenedMyRecord: patient ? await listRecordAccess(patient.id) : [],
+    hospitalStays: patient
+      ? (await staysForPatient(patient.id)).map((s) => ({
+          department: s.department,
+          wards: s.wards,
+          admitted: s.admitted,
+          discharged: s.discharged,
+          wentTo: s.destination,
+          dischargeLetterSigned: s.letterSigned,
+        }))
+      : [],
     visitNotes: patient
       ? (await listNotesForPatient(patient.id)).map((n) => ({
           visit: n.visit,
+          dischargeLetterFor: n.stay ?? undefined,
           writtenBy: `${n.author}, ${n.authorRole}`,
           department: n.department,
           signed: n.when,

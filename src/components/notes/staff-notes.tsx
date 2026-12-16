@@ -28,27 +28,34 @@ export function StaffNotes({
   visits,
   myDepartments,
   defaultVisitId,
+  letterStays = [],
+  letterFor = null,
 }: {
   patientId: string;
   notes: StaffNote[];
   visits: NoteVisitChoice[];
   myDepartments: { slug: string; name: string }[];
   defaultVisitId: string | null;
+  /** Doctors: hospital stays that still need a discharge letter. */
+  letterStays?: { id: string; label: string }[];
+  /** Open a new discharge letter for this stay at once (from the hospital stay panel). */
+  letterFor?: string | null;
 }) {
   // "new" for a new note, a note id when editing a draft, null when no form is open.
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(letterFor && letterStays.some((s) => s.id === letterFor) ? "new" : null);
   const draft = editing && editing !== "new" ? notes.find((n) => n.id === editing) : undefined;
 
   return (
-    <Panel title="Visit notes">
+    <Panel title="Visit notes" id="notes">
       {editing ? (
         <NoteForm
           key={editing}
           patientId={patientId}
           draft={draft}
           visits={visits}
+          letterStays={letterStays}
           myDepartments={myDepartments}
-          defaultVisitId={defaultVisitId}
+          defaultChoice={letterFor && letterStays.some((s) => s.id === letterFor) ? `stay:${letterFor}` : (defaultVisitId ?? "")}
           onDone={() => setEditing(null)}
         />
       ) : (
@@ -76,25 +83,31 @@ function NoteForm({
   patientId,
   draft,
   visits,
+  letterStays,
   myDepartments,
-  defaultVisitId,
+  defaultChoice,
   onDone,
 }: {
   patientId: string;
   draft?: StaffNote;
   visits: NoteVisitChoice[];
+  letterStays: { id: string; label: string }[];
   myDepartments: { slug: string; name: string }[];
-  defaultVisitId: string | null;
+  defaultChoice: string;
   onDone: () => void;
 }) {
   const router = useRouter();
   const [texts, setTexts] = useState<Texts>(draft ? { summary: draft.summary, diagnosis: draft.diagnosis, treatment: draft.treatment, nextSteps: draft.nextSteps } : EMPTY);
-  const [visitId, setVisitId] = useState(draft ? (draft.appointmentId ?? "") : (defaultVisitId ?? ""));
+  // A visit id, "stay:<id>" for a discharge letter, or "" for no visit.
+  const [choice, setChoice] = useState(draft ? (draft.stayId ? `stay:${draft.stayId}` : (draft.appointmentId ?? "")) : defaultChoice);
+  const stayId = choice.startsWith("stay:") ? choice.slice(5) : "";
+  const visitId = stayId ? "" : choice;
+  const isLetter = !!stayId;
   const [department, setDepartment] = useState(draft?.departmentSlug ?? (myDepartments.length === 1 ? myDepartments[0].slug : ""));
   const [confirming, setConfirming] = useState(false);
   const { pending, error, setError, run } = useAction();
 
-  const input = () => ({ patientId, noteId: draft?.id, appointmentId: visitId, department: visitId ? undefined : department, ...texts });
+  const input = () => ({ patientId, noteId: draft?.id, appointmentId: visitId, stayId, department: visitId || stayId ? undefined : department, ...texts });
   const save = (sign: boolean) =>
     run(() => saveVisitNote(input(), sign), sign ? "Note signed and shared with the patient" : "Draft saved", () => {
       setConfirming(false);
@@ -105,7 +118,7 @@ function NoteForm({
   return (
     <form
       noValidate
-      aria-label={draft ? "Edit draft note" : "New visit note"}
+      aria-label={draft ? "Edit draft note" : isLetter ? "New discharge letter" : "New visit note"}
       className="space-y-5 rounded-2xl border border-primary/30 p-5"
       onSubmit={(e) => {
         e.preventDefault();
@@ -114,18 +127,27 @@ function NoteForm({
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
-          <Label htmlFor="note-visit">Visit</Label>
-          <NativeSelect id="note-visit" value={visitId} onChange={(e) => setVisitId(e.target.value)}>
+          <Label htmlFor="note-visit">About</Label>
+          <NativeSelect id="note-visit" value={choice} onChange={(e) => setChoice(e.target.value)}>
             <option value="">No visit (for example, a phone call)</option>
             {visits.map((v) => (
               <option key={v.id} value={v.id}>
                 {v.label}
               </option>
             ))}
+            {/* A saved draft keeps its stay, even when the list no longer offers it. */}
+            {draft?.stayId && !letterStays.some((s) => s.id === draft.stayId) && <option value={`stay:${draft.stayId}`}>Discharge letter · {draft.stay}</option>}
+            {letterStays.map((s) => (
+              <option key={s.id} value={`stay:${s.id}`}>
+                {s.label}
+              </option>
+            ))}
           </NativeSelect>
-          <p className="text-xs text-muted-foreground">Checked-in visits of the last 60 days.</p>
+          <p className="text-xs text-muted-foreground">
+            {isLetter ? "The patient reads the discharge letter in the portal once you sign it." : "Checked-in visits of the last 60 days."}
+          </p>
         </div>
-        {!visitId && myDepartments.length > 1 && (
+        {!visitId && !isLetter && myDepartments.length > 1 && (
           <div className="space-y-2">
             <Label htmlFor="note-department">Department</Label>
             <NativeSelect id="note-department" value={department} onChange={(e) => setDepartment(e.target.value)}>

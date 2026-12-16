@@ -7,6 +7,7 @@ import { hasRole, isStaff } from "@/config/roles";
 import { dayRange, listMyVisits, todayInHospital } from "@/server/booking/lists";
 import { getDb } from "@/server/db";
 import { requireSession } from "@/server/session";
+import { countHandoversWaiting } from "@/server/stays/handover";
 import { vitalsToReviewFor } from "@/server/vitals/vitals";
 
 export default async function DashboardHome({ searchParams }: { searchParams: Promise<{ welcome?: string }> }) {
@@ -20,14 +21,17 @@ export default async function DashboardHome({ searchParams }: { searchParams: Pr
     const isPharmacist = hasRole(user.roles, "pharmacist");
     const today = dayRange(todayInHospital());
     const isClinical = !!clinicalRoleOf(user.roles);
-    const [reviewsWaiting, visitsToday, labWaiting, pharmacyWaiting, scoresWaiting] = await Promise.all([
+    const isNurse = hasRole(user.roles, "nurse");
+    const viewer = { id: user.id, roles: user.roles ?? [], departments: user.departments ?? [] };
+    const [reviewsWaiting, visitsToday, labWaiting, pharmacyWaiting, scoresWaiting, handoversWaiting] = await Promise.all([
       isAdmin ? getDb().emergencyAccess.count({ where: { reviewedAt: null } }) : 0,
       isReception || isDoctor
         ? getDb().appointment.count({ where: { status: { not: "cancelled" }, startsAt: { gte: today.from, lt: today.to }, ...(isReception ? {} : { doctorId: user.id }) } })
         : 0,
       isLab ? getDb().labOrder.count({ where: { status: "ordered" } }) : 0,
       isPharmacist ? getDb().prescriptionFill.count({ where: { status: "to_dispense" } }) : 0,
-      isClinical ? vitalsToReviewFor({ id: user.id, roles: user.roles ?? [], departments: user.departments ?? [] }).then((list) => list.length) : 0,
+      isClinical ? vitalsToReviewFor(viewer).then((list) => list.length) : 0,
+      isNurse ? countHandoversWaiting(viewer) : 0,
     ]);
     return (
       <StaffOverview
@@ -36,6 +40,8 @@ export default async function DashboardHome({ searchParams }: { searchParams: Pr
         isReception={isReception}
         isClinical={isClinical}
         scoresWaiting={scoresWaiting}
+        isNurse={isNurse}
+        handoversWaiting={handoversWaiting}
         isDoctor={isDoctor}
         isLab={isLab}
         isPharmacist={isPharmacist}

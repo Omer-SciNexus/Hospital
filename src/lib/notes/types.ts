@@ -7,6 +7,8 @@ export interface ShownNote {
   department: string | null;
   /** When the visit was, if the note is about one. */
   visit: string | null;
+  /** For a discharge letter: the ward and dates of the stay. */
+  stay: string | null;
   /** "Signed …" for signed notes, "Last saved …" for drafts. */
   when: string;
   summary: string;
@@ -20,6 +22,7 @@ export interface ShownNote {
 export interface StaffNote extends ShownNote {
   isMine: boolean;
   appointmentId: string | null;
+  stayId: string | null;
   departmentSlug: string | null;
 }
 
