@@ -26,6 +26,7 @@ const MESSAGES: Record<RxError, string> = {
   NOT_ACTIVE: "This prescription was already stopped. Reload the page.",
   NO_REPEAT: "You cannot ask for a repeat right now.",
   NOT_WAITING: "Someone handled this a moment ago. Reload the page.",
+  ALLERGY: "This medicine matches an allergy on the record. To go on, write why.",
 };
 
 const MEDICINES = "/dashboard/prescriptions";
@@ -71,8 +72,8 @@ export async function decideRepeatRequest(input: DecideInput): Promise<{ ok: tru
   const viewer = await requireClinician();
   const parsed = decideSchema.safeParse(input);
   if (!parsed.success) return fail(firstIssue(parsed.error));
-  const result = await decideRepeat(viewer, parsed.data.fillId, parsed.data.approve, parsed.data.reason);
-  if (!result.ok) return fail(MESSAGES[result.error]);
+  const result = await decideRepeat(viewer, parsed.data.fillId, parsed.data.approve, parsed.data.reason, parsed.data.allergyOverride);
+  if (!result.ok) return fail(result.message ?? MESSAGES[result.error]);
   for (const person of result.tell) mailLater(person, (name) => rxRepeatDecided(name, parsed.data.approve, url(MEDICINES)));
   revalidatePath(recordPath(result.patientId));
   revalidatePath(MEDICINES);

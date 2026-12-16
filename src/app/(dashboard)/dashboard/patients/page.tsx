@@ -5,6 +5,7 @@ import { MyPatients, type ListPatient } from "@/components/patients/my-patients"
 import { CLINICAL_ROLES } from "@/config/access";
 import { DEMO_MODE } from "@/config/demo";
 import { departmentsBySlug } from "@/config/departments";
+import { reportedAllergiesFor } from "@/server/allergies/allergies";
 import { listMyPatients } from "@/server/patients/access";
 import { requireAnyRole } from "@/server/session";
 
@@ -29,12 +30,14 @@ export default async function Page() {
     );
   }
   const { user } = await requireAnyRole(CLINICAL_ROLES, "/dashboard/patients");
-  const lists = await listMyPatients({ id: user.id, roles: user.roles ?? [], departments: user.departments ?? [] });
+  const viewer = { id: user.id, roles: user.roles ?? [], departments: user.departments ?? [] };
+  const [lists, reported] = await Promise.all([listMyPatients(viewer), reportedAllergiesFor(viewer)]);
   return (
     <MyPatients
       careTeam={lists.careTeam.map((c) => toItem(c.patient, "Care team"))}
       department={lists.department.map((d) => toItem(d.patient, departmentsBySlug[d.department]?.name ?? d.department))}
       emergency={lists.emergency.map((e) => toItem(e.patient, "Emergency", e.expiresAt))}
+      allergiesToCheck={reported.map((r) => toItem(r.patient, `Reported: ${r.label}`))}
     />
   );
 }

@@ -1,4 +1,4 @@
-import { Pill } from "lucide-react";
+import { Pill, ShieldAlert } from "lucide-react";
 import type { FillStatus } from "@/config/medicines";
 import type { ShownPrescription } from "@/server/prescriptions/prescriptions";
 import { Badge } from "@/components/ui/badge";
@@ -36,6 +36,18 @@ export function PrescriptionView({ rx, forPatient = false, footer }: { rx: Shown
         <Badge variant={rx.status === "active" ? "green" : "muted"}>{rx.statusLabel}</Badge>
       </header>
 
+      {!forPatient && (rx.allergyWarning.length > 0 || rx.allergyOverride) && (
+        <div className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-900 dark:bg-red-950 dark:text-red-100">
+          {rx.allergyWarning.length > 0 && (
+            <p className="flex items-start gap-2 font-semibold">
+              <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+              Allergy on the record: {rx.allergyWarning.join("; ")}
+            </p>
+          )}
+          {rx.allergyOverride && <p className="mt-1">Prescribed anyway because: {rx.allergyOverride}</p>}
+        </div>
+      )}
+
       <dl className="mt-3 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
         <dt className="text-muted-foreground">Amount each time</dt>
         <dd>{rx.amount}</dd>
@@ -72,6 +84,7 @@ export function PrescriptionView({ rx, forPatient = false, footer }: { rx: Shown
                   {f.requestedBy && !forPatient ? ` by ${f.requestedBy}` : ""}
                   {f.declineReason && <span className="block text-muted-foreground">Reason: {f.declineReason}</span>}
                   {f.pharmacyReason && <span className="block text-muted-foreground">Pharmacy: {f.pharmacyReason}</span>}
+                  {!forPatient && f.allergyOverride && <span className="block text-red-800 dark:text-red-200">Approved despite an allergy: {f.allergyOverride}</span>}
                   {f.handled && f.status === "dispensed" && <span className="block text-muted-foreground">Handed out {f.handled}</span>}
                 </span>
                 <Badge variant={FILL_VARIANT[f.status]}>{(forPatient && PATIENT_FILL[f.status]) || f.statusLabel}</Badge>

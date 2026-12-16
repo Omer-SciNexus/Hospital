@@ -7,6 +7,7 @@ import { listNotesForPatient } from "@/server/notes/notes";
 import { listLabOrdersForPatient } from "@/server/lab/lab";
 import { exportConversations } from "@/server/messages/messages";
 import { listPrescriptionsForPatient } from "@/server/prescriptions/prescriptions";
+import { allergyOverview } from "@/server/allergies/allergies";
 import { listGranted, listHeld } from "@/server/family/family";
 import { getContactDetails, listRecordAccess } from "@/server/privacy/profile";
 import { getSession } from "@/server/session";
@@ -91,7 +92,7 @@ export async function GET() {
 
   const now = new Date();
   const data = {
-    about: `Your data from your ${site.name} online account, made on ${now.toISOString()}. It includes the signed visit notes, the lab results released to you, your medicines and the messages with your care team. The rest of your medical record (for example letters and images) is kept by the hospital; ask our data protection officer at ${site.email} for a copy.`,
+    about: `Your data from your ${site.name} online account, made on ${now.toISOString()}. It includes the signed visit notes, the lab results released to you, your medicines, your allergies and alerts and the messages with your care team. The rest of your medical record (for example letters and images) is kept by the hospital; ask our data protection officer at ${site.email} for a copy.`,
     account: user,
     contactDetails: Object.values(contact).some(Boolean) ? contact : null,
     hospitalRecord: patient
@@ -155,6 +156,23 @@ export async function GET() {
           })),
         }))
       : [],
+    allergiesAndAlerts: patient
+      ? await allergyOverview(patient.id).then((o) => ({
+          allergies: o.allergies.map((a) => ({
+            allergy: a.label,
+            reaction: a.reaction || undefined,
+            severity: a.severity,
+            status: a.statusLabel,
+            added: a.added,
+            addedBy: a.addedBy,
+            confirmed: a.confirmed ?? undefined,
+            closed: a.closed ?? undefined,
+            reason: a.closeReason || undefined,
+          })),
+          alerts: o.alerts.map((a) => ({ alert: a.label, note: a.note || undefined, added: a.added, addedBy: a.addedBy, ended: a.ended ?? undefined, reason: a.endReason || undefined })),
+          lastChecked: o.lastCheck?.when ?? null,
+        }))
+      : null,
     messages: patient ? await exportConversations(patient.id) : [],
     familyAccess: {
       whoCanSeeMyRecord: patient
