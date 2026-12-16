@@ -27,12 +27,15 @@ export function MyPatients({
   department,
   emergency,
   allergiesToCheck = [],
+  scoresToReview = [],
 }: {
   careTeam: ListPatient[];
   department: ListPatient[];
   emergency: ListPatient[];
   /** One row per allergy a patient reported, waiting for a doctor or nurse. */
   allergiesToCheck?: ListPatient[];
+  /** One row per patient whose NEWS2 warning score waits for a doctor. */
+  scoresToReview?: ListPatient[];
 }) {
   const [rows, setRows] = useState<ClinicalSearchRow[] | null>(null);
   return (
@@ -45,6 +48,7 @@ export function MyPatients({
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_420px]">
         <div className="space-y-6">
           {emergency.length > 0 && <PatientList title="Emergency access (open now)" rows={emergency} variant="red" />}
+          {scoresToReview.length > 0 && <PatientList title="Warning scores to review (NEWS2)" rows={scoresToReview} variant="red" />}
           {allergiesToCheck.length > 0 && <PatientList title="Allergies reported by patients, to check" rows={allergiesToCheck} />}
           <PatientList title="My care team" rows={careTeam} empty="You are not in any care team yet. Open a patient of your department and choose “Join the care team”." />
           <PatientList title="My departments" rows={department} empty="No patients are under the care of your departments right now." />

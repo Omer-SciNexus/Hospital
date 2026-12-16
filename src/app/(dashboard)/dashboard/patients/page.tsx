@@ -8,6 +8,7 @@ import { departmentsBySlug } from "@/config/departments";
 import { reportedAllergiesFor } from "@/server/allergies/allergies";
 import { listMyPatients } from "@/server/patients/access";
 import { requireAnyRole } from "@/server/session";
+import { vitalsToReviewFor } from "@/server/vitals/vitals";
 
 export const metadata: Metadata = { title: "Patients" };
 
@@ -31,12 +32,13 @@ export default async function Page() {
   }
   const { user } = await requireAnyRole(CLINICAL_ROLES, "/dashboard/patients");
   const viewer = { id: user.id, roles: user.roles ?? [], departments: user.departments ?? [] };
-  const [lists, reported] = await Promise.all([listMyPatients(viewer), reportedAllergiesFor(viewer)]);
+  const [lists, reported, scores] = await Promise.all([listMyPatients(viewer), reportedAllergiesFor(viewer), vitalsToReviewFor(viewer)]);
   return (
     <MyPatients
       careTeam={lists.careTeam.map((c) => toItem(c.patient, "Care team"))}
       department={lists.department.map((d) => toItem(d.patient, departmentsBySlug[d.department]?.name ?? d.department))}
       emergency={lists.emergency.map((e) => toItem(e.patient, "Emergency", e.expiresAt))}
+      scoresToReview={scores.map((s) => toItem(s.patient, `NEWS2 ${s.score} · ${s.bandLabel} · ${s.when}${s.count > 1 ? ` (${s.count} sets)` : ""}`))}
       allergiesToCheck={reported.map((r) => toItem(r.patient, `Reported: ${r.label}`))}
     />
   );

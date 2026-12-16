@@ -85,6 +85,10 @@ model User {
   allergyChecks        AllergyCheck[]        @relation("AllergyCheckedBy")
   alertsAdded          PatientAlert[]        @relation("AlertAddedBy")
   alertsEnded          PatientAlert[]        @relation("AlertEndedBy")
+  /// Vital signs: recorded, marked as entered in error, reviewed (doctors).
+  vitalsRecorded       VitalSigns[]          @relation("VitalsRecordedBy")
+  vitalsErrored        VitalSigns[]          @relation("VitalsErrorBy")
+  vitalsReviewed       VitalSigns[]          @relation("VitalsReviewedBy")
 
   @@map("users")
 }
@@ -158,6 +162,7 @@ model Patient {
   allergies       Allergy[]
   allergyChecks   AllergyCheck[]
   alerts          PatientAlert[]
+  vitalSigns      VitalSigns[]
 
   @@index([familyName, birthDate])
   @@map("patients")
@@ -845,4 +850,51 @@ model PatientAlert {
 
   @@index([patientId, createdAt])
   @@map("patient_alerts")
+}
+
+/// One set of vital signs, taken by a doctor or nurse. NEWS2 is worked out by the app when the
+/// set has every value it needs. A set scoring "low-medium" or more stays on the "needs review"
+/// list until a doctor marks it as seen. Never deleted or changed: a wrong set is marked as
+/// entered in error, with a reason (a database trigger checks this).
+model VitalSigns {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  patientId     String    @db.Uuid
+  patient       Patient   @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  /// When it was measured (may be up to 24 hours before createdAt).
+  measuredAt    DateTime  @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  recordedById  String?
+  recordedBy    User?     @relation("VitalsRecordedBy", fields: [recordedById], references: [id], onDelete: SetNull)
+  /// doctor or nurse.
+  recordedRole  String
+  respRate      Int?      @db.SmallInt
+  spo2          Int?      @db.SmallInt
+  onOxygen      Boolean   @default(false)
+  systolic      Int?      @db.SmallInt
+  diastolic     Int?      @db.SmallInt
+  pulse         Int?      @db.SmallInt
+  /// ACVPU letter: A, C, V, P or U.
+  consciousness String?
+  temperature   Decimal?  @db.Decimal(3, 1)
+  weightKg      Decimal?  @db.Decimal(4, 1)
+  painScore     Int?      @db.SmallInt
+  note          String    @default("")
+  /// NEWS2 score and band (low, low_medium, medium, high); null when the set is not complete.
+  news2         Int?      @db.SmallInt
+  news2Band     String?
+  /// valid or entered_in_error.
+  status        String    @default("valid")
+  errorAt       DateTime? @db.Timestamptz(3)
+  errorById     String?
+  errorBy       User?     @relation("VitalsErrorBy", fields: [errorById], references: [id], onDelete: SetNull)
+  errorReason   String    @default("")
+  /// A doctor saw a set that needs review.
+  reviewedAt    DateTime? @db.Timestamptz(3)
+  reviewedById  String?
+  reviewedBy    User?     @relation("VitalsReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewNote    String    @default("")
+
+  @@index([patientId, measuredAt])
+  @@index([news2Band, reviewedAt])
+  @@map("vital_signs")
 }
