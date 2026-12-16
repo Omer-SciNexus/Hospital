@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, CalendarPlus } from "lucide-react";
 import { z } from "zod";
 import { PatientAllergies } from "@/components/allergies/allergy-forms";
+import { PatientStays } from "@/components/stays/patient-stays";
 import { PatientVitalsPanel } from "@/components/vitals/vitals-forms";
 import { PageHeader, Panel } from "@/components/dashboard/page-header";
 import { FamilyVisitList, LeaveButton } from "@/components/family/family-forms";
@@ -20,6 +21,7 @@ import { DEMO_MODE } from "@/config/demo";
 import { FAMILY_LEVELS, FAMILY_RELATIONS, type FamilyLevel, type FamilyRelation } from "@/config/family";
 import { REPLY_PROMISE } from "@/config/messages";
 import { allergyOverview } from "@/server/allergies/allergies";
+import { staysForPatient } from "@/server/stays/stays";
 import { listVitalsForPatient } from "@/server/vitals/vitals";
 import { familyVisits, logFamilyView, myAccess } from "@/server/family/family";
 import { listLabOrdersForPatient } from "@/server/lab/lab";
@@ -43,7 +45,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
 
   const canAct = access.level === "act";
   const actor = { kind: "family" as const, userId: user.id, patientId: access.patientId, accessId: access.id, canAct };
-  const [visits, notes, conversations, departments, labOrders, medicines, allergies, vitals] = await Promise.all([
+  const [visits, notes, conversations, departments, labOrders, medicines, allergies, vitals, stays] = await Promise.all([
     familyVisits(access.patientId, access.patient.userId),
     listNotesForPatient(access.patientId),
     listConversations(actor),
@@ -52,6 +54,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     listPrescriptionsForPatient(access.patientId),
     allergyOverview(access.patientId),
     listVitalsForPatient(access.patientId),
+    staysForPatient(access.patientId),
   ]);
   await logFamilyView(user.id, access);
 
@@ -84,6 +87,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             {canAct && <p className="mt-2 text-xs text-muted-foreground">On the doctor&apos;s page, choose {access.patient.givenName} under &ldquo;Who is the visit for?&rdquo;.</p>}
           </Panel>
           <PatientAllergies overview={allergies} canReport={canAct} forAccess={access.id} name={access.patient.givenName} />
+          <PatientStays stays={stays} letterWhere="see Visit notes" />
           <PatientVitalsPanel sets={vitals} />
           <Panel title="Medicines">
             <div className="space-y-4">

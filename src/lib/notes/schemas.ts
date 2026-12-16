@@ -10,6 +10,8 @@ export const noteSchema = z.object({
   /** Set when an existing draft is saved again. */
   noteId: optionalId,
   appointmentId: optionalId,
+  /** Set for a discharge letter: the hospital stay it is about (doctors only, never with a visit). */
+  stayId: optionalId,
   department: z.string().trim().max(64).optional().transform((v) => v || undefined),
   summary: part("Summary"),
   diagnosis: part("Diagnosis"),

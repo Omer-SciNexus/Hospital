@@ -397,6 +397,39 @@ and texts in `src/config/vitals.ts`).
 
 Code: `src/server/vitals/`, `src/components/vitals/`, rules in `src/lib/vitals/`.
 
+### Hospital stays and handover
+
+Admins set up wards and beds on `/dashboard/wards`. Each ward belongs to one department (which
+never changes). A bed can be closed for a while (cleaning, repair, infection control) or removed
+for good, but only while it is empty; a ward closes only when nobody is in it.
+
+- **Admission**: a doctor admits a patient from the "Hospital stay" panel of the record: ward, bed
+  (or "waiting for a bed") and the reason (staff only). The ward's department starts caring for the
+  patient, so its doctors and nurses can open the record. One open stay per patient and one
+  patient per bed (database rules, safe when two people click at once).
+- **Beds**: doctors and nurses give and change beds on the record or on the ward board
+  (`/dashboard/ward`). Nurses move patients within the department; moving to another department's
+  ward is a doctor's decision. Every change is kept.
+- **Discharge**: a doctor discharges (home, another hospital, care home, somewhere else) and can
+  also end the department's care. An admission made by mistake is cancelled with a reason: staff
+  see it crossed out, patients do not see it.
+- **Discharge letter**: a visit note linked to the stay (one per stay, doctors only), written with
+  the visit notes form ("About: Discharge letter …"). It can be signed before or after the
+  discharge; the patient gets the usual "note ready" email.
+- **Handover** (`/dashboard/handover`, nurses): an SBAR note per patient (every save is kept).
+  At the end of the shift the nurse hands the ward to a named nurse of the same department, who
+  confirms. The handover keeps the patients and their SBAR as they were; it can be withdrawn
+  until it is confirmed. Opening the page counts as looking at each patient's record (logged once
+  per half hour).
+- **Reception** sees who is in which ward and bed on `/dashboard/ward` (no clinical details).
+- **Patients and family members** see the department, the wards and the dates, and the discharge
+  letter once signed; not the bed, the reason or the handover notes. The data download includes
+  the stays.
+- Nothing is deleted (database triggers). Audit events have ids only (`stay.*`, `ward.*`,
+  `sbar.saved`, `handover.*`). Medication rounds are not built yet.
+
+Code: `src/server/stays/`, `src/components/stays/`, rules in `src/lib/stays/`.
+
 ## Useful commands
 
 | Command | What it does |

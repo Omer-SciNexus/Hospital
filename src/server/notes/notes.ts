@@ -9,6 +9,8 @@ import { audit } from "../audit";
 import { getDb } from "../db";
 import { hospitalTime } from "../hospital-time";
 import { getPatientAccess, type Viewer } from "../patients/access";
+import { dbRefusal } from "../stays/shared";
+import { stayLabel } from "../stays/stays";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -22,6 +24,7 @@ const noteSelect = {
   authorRole: true,
   department: true,
   appointmentId: true,
+  stayId: true,
   summary: true,
   diagnosis: true,
   treatment: true,
@@ -30,6 +33,7 @@ const noteSelect = {
   signedAt: true,
   author,
   appointment: { select: { startsAt: true, department: true } },
+  stay: { select: { admittedAt: true, dischargedAt: true, ward: { select: { name: true } } } },
   corrections: { select: { id: true, text: true, createdAt: true, author }, orderBy: { createdAt: "asc" } },
 } as const;
 
@@ -39,6 +43,7 @@ type NoteRow = {
   authorRole: string;
   department: string | null;
   appointmentId: string | null;
+  stayId: string | null;
   summary: string;
   diagnosis: string;
   treatment: string;
@@ -47,6 +52,7 @@ type NoteRow = {
   signedAt: Date | null;
   author: { name: string; doctorProfile: { displayName: string } | null };
   appointment: { startsAt: Date; department: string } | null;
+  stay: { admittedAt: Date; dischargedAt: Date | null; ward: { name: string } } | null;
   corrections: { id: string; text: string; createdAt: Date; author: { name: string; doctorProfile: { displayName: string } | null } }[];
 };
 
@@ -58,6 +64,7 @@ function shown(n: NoteRow): ShownNote {
     authorRole: roleLabels[n.authorRole as AccountRole] ?? n.authorRole,
     department: departmentName(n.department),
     visit: n.appointment ? hospitalTime(n.appointment.startsAt) : null,
+    stay: n.stay ? stayLabel(n.stay.ward.name, n.stay.admittedAt, n.stay.dischargedAt) : null,
     when: n.signedAt ? `Signed ${hospitalTime(n.signedAt)}` : `Last saved ${hospitalTime(n.updatedAt)}`,
     summary: n.summary,
     diagnosis: n.diagnosis,
@@ -80,7 +87,7 @@ export async function listNotesForStaff(viewerId: string, patientId: string): Pr
     orderBy: [{ signedAt: { sort: "desc", nulls: "first" } }, { updatedAt: "desc" }],
     take: 200,
   });
-  return rows.map((n) => ({ ...shown(n), isMine: n.authorId === viewerId, appointmentId: n.appointmentId, departmentSlug: n.department }));
+  return rows.map((n) => ({ ...shown(n), isMine: n.authorId === viewerId, appointmentId: n.appointmentId, stayId: n.stayId, departmentSlug: n.department }));
 }
 
 /** The patient's own signed notes, newest first. Drafts are never shown to patients. */
@@ -106,7 +113,7 @@ export async function noteVisitChoices(patientId: string): Promise<NoteVisitChoi
 
 /* ------------------------------------------------------------------ writing */
 
-export type NoteError = "NOT_CLINICAL" | "NO_ACCESS" | "BAD_VISIT" | "DEPARTMENT" | "NEED_SUMMARY" | "NOT_DRAFT" | "NOT_FOUND";
+export type NoteError = "NOT_CLINICAL" | "NO_ACCESS" | "BAD_VISIT" | "BAD_STAY" | "NOT_DOCTOR" | "LETTER_EXISTS" | "DEPARTMENT" | "NEED_SUMMARY" | "NOT_DRAFT" | "NOT_FOUND";
 export type NoteResult = { ok: true; id: string; signed: boolean } | { ok: false; error: NoteError; message?: string };
 
 /** Who to tell that a note is ready: the account linked to the record, if it can get email. */
@@ -136,6 +143,17 @@ export async function saveNote(viewer: Viewer, input: NoteValues, sign: boolean)
 
   const db = getDb();
   let visitDepartment: string | undefined;
+  if (input.stayId) {
+    // A discharge letter: written by a doctor, about an open or discharged stay of this patient.
+    if (role !== "doctor") return { ok: false, error: "NOT_DOCTOR" };
+    if (input.appointmentId) return { ok: false, error: "BAD_STAY" };
+    const stay = await db.hospitalStay.findFirst({
+      where: { id: input.stayId, patientId: input.patientId, status: { in: ["admitted", "discharged"] } },
+      select: { ward: { select: { department: true } } },
+    });
+    if (!stay) return { ok: false, error: "BAD_STAY" };
+    visitDepartment = stay.ward.department;
+  }
   if (input.appointmentId) {
     const visit = await db.appointment.findFirst({ where: { id: input.appointmentId, patientId: input.patientId, status: "checked_in" }, select: { department: true } });
     if (!visit) return { ok: false, error: "BAD_VISIT" };
@@ -147,6 +165,7 @@ export async function saveNote(viewer: Viewer, input: NoteValues, sign: boolean)
   const now = new Date();
   const content = {
     appointmentId: input.appointmentId ?? null,
+    stayId: input.stayId ?? null,
     department: department.department,
     summary: input.summary,
     diagnosis: input.diagnosis,
@@ -156,12 +175,18 @@ export async function saveNote(viewer: Viewer, input: NoteValues, sign: boolean)
   };
 
   let id = input.noteId;
-  if (id) {
-    // Only the author's own draft, of this patient, still unsigned.
-    const { count } = await db.visitNote.updateMany({ where: { id, authorId: viewer.id, patientId: input.patientId, signedAt: null }, data: content });
-    if (count !== 1) return { ok: false, error: "NOT_DRAFT" };
-  } else {
-    id = (await db.visitNote.create({ data: { ...content, patientId: input.patientId, authorId: viewer.id, authorRole: role }, select: { id: true } })).id;
+  try {
+    if (id) {
+      // Only the author's own draft, of this patient, still unsigned.
+      const { count } = await db.visitNote.updateMany({ where: { id, authorId: viewer.id, patientId: input.patientId, signedAt: null }, data: content });
+      if (count !== 1) return { ok: false, error: "NOT_DRAFT" };
+    } else {
+      id = (await db.visitNote.create({ data: { ...content, patientId: input.patientId, authorId: viewer.id, authorRole: role }, select: { id: true } })).id;
+    }
+  } catch (error) {
+    // One discharge letter per stay (unique stayId): someone else already started it.
+    if (input.stayId && dbRefusal(error) === "TAKEN") return { ok: false, error: "LETTER_EXISTS" };
+    throw error;
   }
 
   await audit({
@@ -170,7 +195,7 @@ export async function saveNote(viewer: Viewer, input: NoteValues, sign: boolean)
     actorRole: role,
     targetType: "patient",
     targetId: input.patientId,
-    details: { noteId: id, basis: access.basis, ...(input.appointmentId ? { appointmentId: input.appointmentId } : {}) },
+    details: { noteId: id, basis: access.basis, ...(input.appointmentId ? { appointmentId: input.appointmentId } : {}), ...(input.stayId ? { stayId: input.stayId } : {}) },
   });
   return { ok: true, id, signed: sign, tell: sign ? await patientToTell(input.patientId) : null };
 }

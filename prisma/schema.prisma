@@ -89,6 +89,14 @@ model User {
   vitalsRecorded       VitalSigns[]          @relation("VitalsRecordedBy")
   vitalsErrored        VitalSigns[]          @relation("VitalsErrorBy")
   vitalsReviewed       VitalSigns[]          @relation("VitalsReviewedBy")
+  /// Hospital stays: admitted and discharged (doctors), cancelled, bed moves, SBAR and handovers.
+  staysAdmitted        HospitalStay[]        @relation("StayAdmittedBy")
+  staysDischarged      HospitalStay[]        @relation("StayDischargedBy")
+  staysCancelled       HospitalStay[]        @relation("StayCancelledBy")
+  stayMoves            StayMove[]
+  sbarWritten          SbarNote[]
+  handoversGiven       Handover[]            @relation("HandoverFrom")
+  handoversReceived    Handover[]            @relation("HandoverTo")
 
   @@map("users")
 }
@@ -163,6 +171,7 @@ model Patient {
   allergyChecks   AllergyCheck[]
   alerts          PatientAlert[]
   vitalSigns      VitalSigns[]
+  stays           HospitalStay[]
 
   @@index([familyName, birthDate])
   @@map("patients")
@@ -505,6 +514,9 @@ model VisitNote {
   /// The checked-in visit this note is about. Notes can also be written without a visit.
   appointmentId String?               @db.Uuid
   appointment   Appointment?          @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  /// Set for a discharge letter: the hospital stay it is about. One letter per stay, written by a doctor.
+  stayId        String?               @unique @db.Uuid
+  stay          HospitalStay?         @relation(fields: [stayId], references: [id], onDelete: Restrict)
   authorId      String
   author        User                  @relation(fields: [authorId], references: [id], onDelete: Restrict)
   /// doctor or nurse, when the note was written.
@@ -897,4 +909,160 @@ model VitalSigns {
   @@index([patientId, measuredAt])
   @@index([news2Band, reviewedAt])
   @@map("vital_signs")
+}
+
+// ---------------------------------------------------------------------------
+// Hospital stays: wards, beds, admissions, nurse handover
+// ---------------------------------------------------------------------------
+
+/// A ward, set up by an admin. It belongs to one department (which never changes): that
+/// department's doctors and nurses look after its patients. A closed ward takes no new patients.
+model Ward {
+  id         String         @id @default(uuid(7)) @db.Uuid
+  name       String         @unique
+  /// Department slug (src/config/departments.ts).
+  department String
+  createdAt  DateTime       @default(now()) @db.Timestamptz(3)
+  /// Closed by an admin, only when nobody is in it.
+  closedAt   DateTime?      @db.Timestamptz(3)
+  beds       Bed[]
+  stays      HospitalStay[]
+  moves      StayMove[]
+  handovers  Handover[]
+
+  @@index([department])
+  @@map("wards")
+}
+
+/// A bed in a ward. An admin can close it for a while (cleaning, repair) or remove it for good,
+/// but only while it is empty. Beds are never deleted: old stays point to them.
+model Bed {
+  id           String         @id @default(uuid(7)) @db.Uuid
+  wardId       String         @db.Uuid
+  ward         Ward           @relation(fields: [wardId], references: [id], onDelete: Restrict)
+  label        String
+  /// open, closed or removed.
+  status       String         @default("open")
+  /// cleaning, repair, infection or other, while closed.
+  closedReason String         @default("")
+  createdAt    DateTime       @default(now()) @db.Timestamptz(3)
+  stays        HospitalStay[]
+  moves        StayMove[]
+
+  @@unique([wardId, label])
+  @@map("beds")
+}
+
+/// A patient admitted to a ward by a doctor. One open stay per patient and one patient per bed
+/// (database rules). Never deleted: it ends as discharged, or cancelled when it was a mistake.
+model HospitalStay {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  patientId      String         @db.Uuid
+  patient        Patient        @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  /// The ward and bed the patient is in now (or was in last). No bed = waiting for a bed.
+  wardId         String         @db.Uuid
+  ward           Ward           @relation(fields: [wardId], references: [id], onDelete: Restrict)
+  bedId          String?        @db.Uuid
+  bed            Bed?           @relation(fields: [bedId], references: [id], onDelete: Restrict)
+  /// Why the patient was admitted. Staff only.
+  reason         String         @default("")
+  /// admitted, discharged or cancelled.
+  status         String         @default("admitted")
+  admittedAt     DateTime       @default(now()) @db.Timestamptz(3)
+  admittedById   String?
+  admittedBy     User?          @relation("StayAdmittedBy", fields: [admittedById], references: [id], onDelete: SetNull)
+  dischargedAt   DateTime?      @db.Timestamptz(3)
+  dischargedById String?
+  dischargedBy   User?          @relation("StayDischargedBy", fields: [dischargedById], references: [id], onDelete: SetNull)
+  /// home, other_hospital, care_home or other.
+  destination    String?
+  cancelledAt    DateTime?      @db.Timestamptz(3)
+  cancelledById  String?
+  cancelledBy    User?          @relation("StayCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
+  cancelReason   String         @default("")
+  moves          StayMove[]
+  sbarNotes      SbarNote[]
+  handoverItems  HandoverItem[]
+  letter         VisitNote?
+
+  @@index([patientId, admittedAt])
+  @@index([wardId, status])
+  @@map("hospital_stays")
+}
+
+/// Where the patient went during a stay: the first ward at admission, then every bed or ward change.
+model StayMove {
+  id        String       @id @default(uuid(7)) @db.Uuid
+  stayId    String       @db.Uuid
+  stay      HospitalStay @relation(fields: [stayId], references: [id], onDelete: Restrict)
+  wardId    String       @db.Uuid
+  ward      Ward         @relation(fields: [wardId], references: [id], onDelete: Restrict)
+  bedId     String?      @db.Uuid
+  bed       Bed?         @relation(fields: [bedId], references: [id], onDelete: Restrict)
+  movedAt   DateTime     @default(now()) @db.Timestamptz(3)
+  movedById String?
+  movedBy   User?        @relation(fields: [movedById], references: [id], onDelete: SetNull)
+  /// doctor or nurse.
+  movedRole String
+
+  @@index([stayId, movedAt])
+  @@map("stay_moves")
+}
+
+/// The nurses' SBAR note about a patient in a ward. Every save is a new row; the newest is the
+/// current one. Never changed or deleted.
+model SbarNote {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  stayId         String         @db.Uuid
+  stay           HospitalStay   @relation(fields: [stayId], references: [id], onDelete: Restrict)
+  situation      String         @default("")
+  background     String         @default("")
+  assessment     String         @default("")
+  recommendation String         @default("")
+  authorId       String?
+  author         User?          @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  createdAt      DateTime       @default(now()) @db.Timestamptz(3)
+  handoverItems  HandoverItem[]
+
+  @@index([stayId, createdAt])
+  @@map("sbar_notes")
+}
+
+/// A nurse hands a ward over to a named incoming nurse, who confirms. The patients and the SBAR
+/// notes handed over are kept as they were (handover_items). Never changed after that.
+model Handover {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  wardId      String         @db.Uuid
+  ward        Ward           @relation(fields: [wardId], references: [id], onDelete: Restrict)
+  fromId      String?
+  from        User?          @relation("HandoverFrom", fields: [fromId], references: [id], onDelete: SetNull)
+  toId        String?
+  to          User?          @relation("HandoverTo", fields: [toId], references: [id], onDelete: SetNull)
+  /// given, accepted or withdrawn.
+  status      String         @default("given")
+  note        String         @default("")
+  givenAt     DateTime       @default(now()) @db.Timestamptz(3)
+  acceptedAt  DateTime?      @db.Timestamptz(3)
+  withdrawnAt DateTime?      @db.Timestamptz(3)
+  items       HandoverItem[]
+
+  @@index([toId, status])
+  @@index([wardId, givenAt])
+  @@map("handovers")
+}
+
+/// One patient in a handover, with the SBAR note that was current at that moment.
+model HandoverItem {
+  id         String       @id @default(uuid(7)) @db.Uuid
+  handoverId String       @db.Uuid
+  handover   Handover     @relation(fields: [handoverId], references: [id], onDelete: Restrict)
+  stayId     String       @db.Uuid
+  stay       HospitalStay @relation(fields: [stayId], references: [id], onDelete: Restrict)
+  sbarId     String?      @db.Uuid
+  sbar       SbarNote?    @relation(fields: [sbarId], references: [id], onDelete: Restrict)
+  /// The bed at the time of the handover, as text.
+  bedLabel   String       @default("")
+
+  @@unique([handoverId, stayId])
+  @@map("handover_items")
 }
