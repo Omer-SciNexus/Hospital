@@ -21,8 +21,19 @@ export interface ListPatient {
   until?: string;
 }
 
-/** Doctors and nurses: their care-team patients, their departments' patients, and search. */
-export function MyPatients({ careTeam, department, emergency }: { careTeam: ListPatient[]; department: ListPatient[]; emergency: ListPatient[] }) {
+/** Doctors and nurses: allergies patients reported, their care-team patients, their departments' patients, and search. */
+export function MyPatients({
+  careTeam,
+  department,
+  emergency,
+  allergiesToCheck = [],
+}: {
+  careTeam: ListPatient[];
+  department: ListPatient[];
+  emergency: ListPatient[];
+  /** One row per allergy a patient reported, waiting for a doctor or nurse. */
+  allergiesToCheck?: ListPatient[];
+}) {
   const [rows, setRows] = useState<ClinicalSearchRow[] | null>(null);
   return (
     <div>
@@ -34,6 +45,7 @@ export function MyPatients({ careTeam, department, emergency }: { careTeam: List
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_420px]">
         <div className="space-y-6">
           {emergency.length > 0 && <PatientList title="Emergency access (open now)" rows={emergency} variant="red" />}
+          {allergiesToCheck.length > 0 && <PatientList title="Allergies reported by patients, to check" rows={allergiesToCheck} />}
           <PatientList title="My care team" rows={careTeam} empty="You are not in any care team yet. Open a patient of your department and choose “Join the care team”." />
           <PatientList title="My departments" rows={department} empty="No patients are under the care of your departments right now." />
         </div>

@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Ban, Check, PackageCheck, Pill, RefreshCw, X } from "lucide-react";
+import { AlertTriangle, Ban, Check, PackageCheck, Pill, RefreshCw, ShieldAlert, X } from "lucide-react";
+import { ALLERGY_REASON_MAX, type AllergySeverity } from "@/config/allergies";
 import { MEDICINES, medicinesByCode, RX_DOSE_MAX, RX_NOTE_MAX, RX_QUANTITY_MAX, RX_REASON_MAX, RX_REPEATS_MAX } from "@/config/medicines";
+import { allergiesMatching, warningText } from "@/lib/allergies/rules";
 import type { ShownPrescription } from "@/server/prescriptions/prescriptions";
 import { askForRepeat, decideRepeatRequest, handOutMedicine, prescribeMedicine, stopMedicine } from "@/server/prescriptions/actions";
 import { FormError } from "@/components/auth/account/shared";
@@ -15,6 +17,14 @@ import { PrescriptionView } from "./prescription-view";
 
 /* ------------------------------------------------------------------ on the patient record */
 
+/** What the prescribing doctor needs to know: current allergies and alerts. */
+export interface RxAllergyContext {
+  allergies: { id: string; groupCode: string | null; otherName: string; status: string; label: string; severity: AllergySeverity }[];
+  alerts: string[];
+  /** A doctor or nurse went through the allergy list with the patient at least once. */
+  checked: boolean;
+}
+
 /**
  * Medicines on a patient record. Doctors prescribe, stop, and answer repeat requests;
  * nurses see everything but do not change it.
@@ -24,18 +34,20 @@ export function StaffPrescriptions({
   prescriptions,
   myDepartments,
   isDoctor,
+  safety,
 }: {
   patientId: string;
   prescriptions: ShownPrescription[];
   myDepartments: { slug: string; name: string }[];
   isDoctor: boolean;
+  safety: RxAllergyContext;
 }) {
   const [writing, setWriting] = useState(false);
   return (
     <Panel title="Medicines">
       {isDoctor &&
         (writing ? (
-          <PrescribeForm patientId={patientId} myDepartments={myDepartments} onDone={() => setWriting(false)} />
+          <PrescribeForm patientId={patientId} myDepartments={myDepartments} safety={safety} onDone={() => setWriting(false)} />
         ) : (
           <Button variant="soft" size="sm" onClick={() => setWriting(true)}>
             <Pill aria-hidden /> Prescribe a medicine
@@ -52,7 +64,26 @@ export function StaffPrescriptions({
   );
 }
 
-function PrescribeForm({ patientId, myDepartments, onDone }: { patientId: string; myDepartments: { slug: string; name: string }[]; onDone: () => void }) {
+/** Allergies and alerts above the prescribing form, so the doctor sees them before choosing. */
+function SafetyBox({ safety }: { safety: RxAllergyContext }) {
+  const active = safety.allergies;
+  return (
+    <div aria-label="Allergies and alerts" role="group" className="space-y-1 rounded-xl bg-muted p-3 text-sm">
+      <p>
+        <strong className="font-semibold">Allergies: </strong>
+        {active.length > 0 ? active.map(warningText).join("; ") : safety.checked ? "No known allergies." : "None recorded, not checked with the patient yet."}
+      </p>
+      {safety.alerts.length > 0 && (
+        <p>
+          <strong className="font-semibold">Alerts: </strong>
+          {safety.alerts.join("; ")}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function PrescribeForm({ patientId, myDepartments, safety, onDone }: { patientId: string; myDepartments: { slug: string; name: string }[]; safety: RxAllergyContext; onDone: () => void }) {
   const router = useRouter();
   const [medicine, setMedicine] = useState("");
   const [dose, setDose] = useState("");
@@ -61,8 +92,10 @@ function PrescribeForm({ patientId, myDepartments, onDone }: { patientId: string
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const [department, setDepartment] = useState(myDepartments[0]?.slug ?? "");
+  const [allergyOverride, setAllergyOverride] = useState("");
   const { pending, error, run } = useAction();
   const chosen = medicinesByCode[medicine];
+  const matches = chosen ? allergiesMatching(chosen.code, safety.allergies) : [];
 
   return (
     <form
@@ -72,7 +105,18 @@ function PrescribeForm({ patientId, myDepartments, onDone }: { patientId: string
       onSubmit={(e) => {
         e.preventDefault();
         run(
-          () => prescribeMedicine({ patientId, medicine, dose, quantity, repeatsAllowed: repeats, reason, pharmacyNote: note, department: department || undefined }),
+          () =>
+            prescribeMedicine({
+              patientId,
+              medicine,
+              dose,
+              quantity,
+              repeatsAllowed: repeats,
+              reason,
+              pharmacyNote: note,
+              department: department || undefined,
+              allergyOverride: matches.length > 0 ? allergyOverride : "",
+            }),
           "Prescription sent to the pharmacy",
           () => {
             onDone();
@@ -81,6 +125,7 @@ function PrescribeForm({ patientId, myDepartments, onDone }: { patientId: string
         );
       }}
     >
+      <SafetyBox safety={safety} />
       <div className="space-y-2">
         <Label htmlFor="rx-medicine">Medicine</Label>
         <NativeSelect
@@ -104,6 +149,16 @@ function PrescribeForm({ patientId, myDepartments, onDone }: { patientId: string
           ))}
         </NativeSelect>
       </div>
+      {matches.length > 0 && (
+        <div role="alert" className="space-y-2 rounded-xl bg-red-50 p-3 text-sm text-red-900 dark:bg-red-950 dark:text-red-100">
+          <p className="flex items-start gap-2 font-semibold">
+            <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+            Allergy warning: {matches.map(warningText).join("; ")}.
+          </p>
+          <Label htmlFor="rx-allergy-reason">To prescribe it anyway, write why</Label>
+          <Input id="rx-allergy-reason" maxLength={ALLERGY_REASON_MAX} value={allergyOverride} onChange={(e) => setAllergyOverride(e.target.value)} placeholder="For example: tolerated before, discussed with the patient" />
+        </div>
+      )}
       <div className="space-y-2">
         <Label htmlFor="rx-dose">How to take it</Label>
         <Input id="rx-dose" maxLength={RX_DOSE_MAX} value={dose} onChange={(e) => setDose(e.target.value)} placeholder="For example: 1 tablet once a day" />
@@ -162,20 +217,31 @@ export function DoctorActions({ rx }: { rx: ShownPrescription }) {
   const request = rx.fills.find((f) => f.status === "requested");
   return (
     <div className="mt-4 space-y-3 border-t border-border pt-4">
-      {request && <DecideRepeat fillId={request.id} />}
+      {request && <DecideRepeat fillId={request.id} allergyWarning={rx.allergyNeedsReason ? rx.allergyWarning : []} />}
       {rx.status === "active" && <StopMedicine prescriptionId={rx.id} />}
     </div>
   );
 }
 
-function DecideRepeat({ fillId }: { fillId: string }) {
+function DecideRepeat({ fillId, allergyWarning }: { fillId: string; allergyWarning: string[] }) {
   const router = useRouter();
   const [declining, setDeclining] = useState(false);
   const [reason, setReason] = useState("");
+  const [allergyOverride, setAllergyOverride] = useState("");
   const { pending, error, run } = useAction();
   return (
     <div className="space-y-3 rounded-xl bg-coral-50 p-3 dark:bg-orange-950" role="group" aria-label="Repeat request">
       <p className="text-sm font-semibold">A repeat was asked for.</p>
+      {allergyWarning.length > 0 && !declining && (
+        <div className="space-y-2 text-sm">
+          <p className="flex items-start gap-2 font-semibold text-red-800 dark:text-red-200">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+            Allergy on the record: {allergyWarning.join("; ")}.
+          </p>
+          <Label htmlFor={`rx-allergy-${fillId}`}>To approve anyway, write why</Label>
+          <Input id={`rx-allergy-${fillId}`} maxLength={ALLERGY_REASON_MAX} value={allergyOverride} onChange={(e) => setAllergyOverride(e.target.value)} />
+        </div>
+      )}
       {declining && (
         <div className="space-y-2">
           <Label htmlFor={`rx-decline-${fillId}`}>Why not? The patient sees this.</Label>
@@ -185,7 +251,7 @@ function DecideRepeat({ fillId }: { fillId: string }) {
       <FormError message={error} />
       <div className="flex flex-wrap gap-2">
         {!declining && (
-          <Button size="sm" disabled={pending} onClick={() => run(() => decideRepeatRequest({ fillId, approve: true }), "Repeat approved", () => router.refresh())}>
+          <Button size="sm" disabled={pending} onClick={() => run(() => decideRepeatRequest({ fillId, approve: true, allergyOverride }), "Repeat approved", () => router.refresh())}>
             <Check aria-hidden /> Approve repeat
           </Button>
         )}

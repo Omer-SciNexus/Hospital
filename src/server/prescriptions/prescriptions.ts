@@ -2,7 +2,9 @@ import "server-only";
 import { clinicalRoleOf } from "@/config/access";
 import { departmentsBySlug } from "@/config/departments";
 import { FILL_STATUSES, medicinesByCode, RX_STATUSES, type FillStatus, type RxStatus } from "@/config/medicines";
+import { allergiesMatching } from "@/lib/allergies/rules";
 import { repeatProblem, repeatsLeft, type PrescribeInput } from "@/lib/prescriptions/rules";
+import { activeAllergies, warningText, type ActiveAllergy } from "../allergies/allergies";
 import { audit } from "../audit";
 import { getDb } from "../db";
 import { hospitalTime } from "../hospital-time";
@@ -23,6 +25,8 @@ export interface ShownFill {
   declineReason: string;
   handled: string | null;
   pharmacyReason: string;
+  /** Repeat approved although the medicine matches an allergy: why (staff only). */
+  allergyOverride: string;
 }
 
 export interface ShownPrescription {
@@ -45,6 +49,12 @@ export interface ShownPrescription {
   /** Why a repeat cannot be asked for now, or null when it can. */
   repeatProblem: string | null;
   fills: ShownFill[];
+  /** Staff only: allergies on the record now that this medicine may cause a reaction to. */
+  allergyWarning: string[];
+  /** Staff only: matching allergies the prescribing doctor gave no reason for (approving a repeat needs one). */
+  allergyNeedsReason: boolean;
+  /** Staff only: why it was prescribed although it matched an allergy. */
+  allergyOverride: string;
 }
 
 const person = { select: { name: true, doctorProfile: { select: { displayName: true } } } } as const;
@@ -54,6 +64,7 @@ const nameOf = (p: Person) => (p ? (p.doctorProfile?.displayName ?? p.name) : "A
 const rxSelect = {
   id: true,
   patientId: true,
+  medicineCode: true,
   medicineName: true,
   strength: true,
   form: true,
@@ -68,6 +79,8 @@ const rxSelect = {
   status: true,
   stoppedAt: true,
   stopReason: true,
+  allergyOverride: true,
+  allergyOverrideFor: true,
   prescribedById: true,
   prescribedBy: person,
   fills: {
@@ -82,6 +95,7 @@ const rxSelect = {
       declineReason: true,
       handledAt: true,
       pharmacyReason: true,
+      allergyOverride: true,
     },
     orderBy: { createdAt: "desc" },
   },
@@ -89,6 +103,7 @@ const rxSelect = {
 
 type RxRow = {
   id: string;
+  medicineCode: string;
   medicineName: string;
   strength: string;
   form: string;
@@ -103,6 +118,8 @@ type RxRow = {
   status: string;
   stoppedAt: Date | null;
   stopReason: string;
+  allergyOverride: string;
+  allergyOverrideFor: string[];
   prescribedBy: Person;
   fills: {
     id: string;
@@ -115,11 +132,20 @@ type RxRow = {
     declineReason: string;
     handledAt: Date | null;
     pharmacyReason: string;
+    allergyOverride: string;
   }[];
 };
 
-function shown(rx: RxRow): ShownPrescription {
+/** The allergies on the record this medicine matches, and those the prescribing doctor gave no reason for. */
+function allergyCheck(rx: { medicineCode: string; allergyOverrideFor: string[] }, allergies: ActiveAllergy[]) {
+  const matches = allergiesMatching(rx.medicineCode, allergies);
+  return { matches, unexplained: matches.filter((a) => !rx.allergyOverrideFor.includes(a.id)) };
+}
+
+/** `allergies` are the patient's current ones; staff see warnings about them. */
+function shown(rx: RxRow, allergies: ActiveAllergy[] = []): ShownPrescription {
   const status = rx.status as RxStatus;
+  const check = allergyCheck(rx, allergies);
   return {
     id: rx.id,
     medicine: `${rx.medicineName} ${rx.strength}`,
@@ -149,8 +175,17 @@ function shown(rx: RxRow): ShownPrescription {
       declineReason: f.declineReason,
       handled: f.handledAt ? hospitalTime(f.handledAt) : null,
       pharmacyReason: f.pharmacyReason,
+      allergyOverride: f.allergyOverride,
     })),
+    allergyWarning: check.matches.map(warningText),
+    allergyNeedsReason: check.unexplained.length > 0,
+    allergyOverride: rx.allergyOverride,
   };
+}
+
+/** What patients and family members see: no pharmacy note and no staff allergy notes (their allergies are on their record page). */
+function forPatient(rx: ShownPrescription): ShownPrescription {
+  return { ...rx, pharmacyNote: "", allergyWarning: [], allergyNeedsReason: false, allergyOverride: "", fills: rx.fills.map((f) => ({ ...f, allergyOverride: "" })) };
 }
 
 /* ------------------------------------------------------------------ reading */
@@ -160,14 +195,17 @@ const order = (list: ShownPrescription[]) => [...list.filter((p) => p.status ===
 
 /** Doctors and nurses with access to the record. The caller checks access. */
 export async function listPrescriptionsForStaff(patientId: string) {
-  const rows = await getDb().prescription.findMany({ where: { patientId }, select: rxSelect, orderBy: { createdAt: "desc" }, take: 300 });
-  return order(rows.map(shown));
+  const [rows, allergies] = await Promise.all([
+    getDb().prescription.findMany({ where: { patientId }, select: rxSelect, orderBy: { createdAt: "desc" }, take: 300 }),
+    activeAllergies([patientId]),
+  ]);
+  return order(rows.map((r) => shown(r, allergies.get(patientId))));
 }
 
 /** The patient and their family members. The pharmacy note is for the pharmacy only. */
 export async function listPrescriptionsForPatient(patientId: string) {
   const rows = await getDb().prescription.findMany({ where: { patientId }, select: rxSelect, orderBy: { createdAt: "desc" }, take: 500 });
-  return order(rows.map((r) => ({ ...shown(r), pharmacyNote: "" })));
+  return order(rows.map((r) => forPatient(shown(r))));
 }
 
 /** Repeat requests waiting for a doctor, on records the viewer can open (prescribed by them, care team or department). */
@@ -188,9 +226,10 @@ export async function repeatRequestsFor(viewer: Viewer) {
     orderBy: { createdAt: "asc" },
     take: 200,
   });
+  const allergies = await activeAllergies([...new Set(rows.map((f) => f.prescription.patientId))]);
   return rows.map((f) => ({
     fillId: f.id,
-    prescription: shown(f.prescription),
+    prescription: shown(f.prescription, allergies.get(f.prescription.patientId)),
     patient: { id: f.prescription.patient.id, name: `${f.prescription.patient.givenName} ${f.prescription.patient.familyName}`, mrn: f.prescription.patient.mrn },
   }));
 }
@@ -260,16 +299,25 @@ export async function fillForPharmacy(pharmacistId: string, fillId: string) {
     details: { basis: "prescription", fillId: fill.id },
   });
   const p = fill.prescription.patient;
+  const allergies = (await activeAllergies([fill.prescription.patientId])).get(fill.prescription.patientId) ?? [];
   return {
     fill: { id: fill.id, status: fill.status as FillStatus, kind: fill.kind as ShownFill["kind"] },
-    prescription: shown(fill.prescription),
+    prescription: shown(fill.prescription, allergies),
+    /** All the patient's current allergies, for the pharmacist to check too. */
+    allergies: allergies.map(warningText),
     patient: { name: `${p.givenName} ${p.familyName}`, birthDate: p.birthDate.toISOString().slice(0, 10), mrn: p.mrn },
   };
 }
 
 /* ------------------------------------------------------------------ writing */
 
-export type RxError = "NOT_DOCTOR" | "NO_ACCESS" | "DEPARTMENT" | "NOT_FOUND" | "NOT_ACTIVE" | "NO_REPEAT" | "NOT_WAITING";
+export type RxError = "NOT_DOCTOR" | "NO_ACCESS" | "DEPARTMENT" | "NOT_FOUND" | "NOT_ACTIVE" | "NO_REPEAT" | "NOT_WAITING" | "ALLERGY";
+
+/** Refuses until the doctor writes why, when the medicine matches allergies on the record. */
+function allergyRefusal(matches: ActiveAllergy[], what: string) {
+  const list = matches.map(warningText).join("; ");
+  return { ok: false as const, error: "ALLERGY" as const, message: `This medicine matches an allergy on the record: ${list}. To ${what} anyway, write why.` };
+}
 type Tell = { name: string; email: string };
 export type RxResult<T = object> = ({ ok: true } & T) | { ok: false; error: RxError; message?: string };
 
@@ -296,6 +344,9 @@ export async function prescribe(viewer: Viewer, input: Required<Omit<PrescribeIn
   if (input.department && !viewer.departments.includes(input.department)) return { ok: false, error: "DEPARTMENT" };
   const medicine = medicinesByCode[input.medicine];
   if (!medicine) return { ok: false, error: "NOT_FOUND" };
+  // Allergies reported or on the record that this medicine matches: only with the doctor's reason.
+  const matches = allergiesMatching(medicine.code, (await activeAllergies([input.patientId])).get(input.patientId) ?? []);
+  if (matches.length > 0 && !input.allergyOverride) return allergyRefusal(matches, "prescribe it");
 
   const db = getDb();
   const rx = await db.$transaction(async (tx) => {
@@ -312,6 +363,8 @@ export async function prescribe(viewer: Viewer, input: Required<Omit<PrescribeIn
         repeatsAllowed: input.repeatsAllowed,
         reason: input.reason,
         pharmacyNote: input.pharmacyNote,
+        allergyOverride: matches.length > 0 ? input.allergyOverride : "",
+        allergyOverrideFor: matches.map((a) => a.id),
         department: input.department || viewer.departments[0] || null,
         prescribedById: viewer.id,
       },
@@ -382,20 +435,29 @@ export async function requestRepeat(
 }
 
 /** A doctor with access approves a repeat (it goes to the pharmacy) or declines it with a reason. */
-export async function decideRepeat(viewer: Viewer, fillId: string, approve: boolean, reason: string): Promise<RxResult<{ patientId: string; tell: Tell[] }>> {
+export async function decideRepeat(
+  viewer: Viewer,
+  fillId: string,
+  approve: boolean,
+  reason: string,
+  allergyOverride = "",
+): Promise<RxResult<{ patientId: string; tell: Tell[] }>> {
   const db = getDb();
   const fill = await db.prescriptionFill.findUnique({
     where: { id: fillId },
-    select: { prescription: { select: { patientId: true } }, requestedBy: { select: { name: true, email: true } } },
+    select: { prescription: { select: { patientId: true, medicineCode: true, allergyOverrideFor: true } }, requestedBy: { select: { name: true, email: true } } },
   });
   if (!fill) return { ok: false, error: "NOT_FOUND" };
   const patientId = fill.prescription.patientId;
   const allowed = await doctorWithAccess(viewer, patientId);
   if (!allowed.ok) return allowed;
+  // An allergy may have been added since the medicine was prescribed: approving then needs a reason too.
+  const { unexplained } = allergyCheck(fill.prescription, (await activeAllergies([patientId])).get(patientId) ?? []);
+  if (approve && unexplained.length > 0 && !allergyOverride) return allergyRefusal(unexplained, "approve the repeat");
   const { count } = await db.prescriptionFill.updateMany({
     where: { id: fillId, status: "requested" },
     data: approve
-      ? { status: "to_dispense", decidedAt: new Date(), decidedById: viewer.id }
+      ? { status: "to_dispense", decidedAt: new Date(), decidedById: viewer.id, allergyOverride: unexplained.length > 0 ? allergyOverride : "" }
       : { status: "declined", decidedAt: new Date(), decidedById: viewer.id, declineReason: reason },
   });
   if (count !== 1) return { ok: false, error: "NOT_WAITING" };

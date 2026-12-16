@@ -6,8 +6,10 @@ import { LINK_CODE_HOURS } from "@/config/patients";
 import { hasRole } from "@/config/roles";
 import { site } from "@/config/site";
 import { formatDay } from "@/lib/utils";
+import { allergyOverview } from "@/server/allergies/allergies";
 import { getDb } from "@/server/db";
 import { requireSession } from "@/server/session";
+import { PatientAllergies } from "@/components/allergies/allergy-forms";
 import { LinkRecordForm } from "@/components/patients/link-record-form";
 import { PageHeader, Panel } from "@/components/dashboard/page-header";
 
@@ -21,10 +23,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
 
   const record = await getDb().patient.findUnique({
     where: { userId: user.id },
-    select: { mrn: true, givenName: true, familyName: true, birthDate: true, linkedAt: true },
+    select: { id: true, mrn: true, givenName: true, familyName: true, birthDate: true, linkedAt: true },
   });
 
   if (record) {
+    const allergies = await allergyOverview(record.id);
     return (
       <div>
         <PageHeader eyebrow="Patient portal" title="My hospital record" description="Your online account is linked to your record at the hospital." />
@@ -33,21 +36,22 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
             <CircleCheck className="size-4 shrink-0" aria-hidden /> Done! Your account is now linked to your hospital record.
           </p>
         )}
-        <Panel title="Linked record" className="max-w-xl">
-          <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
-            <dt className="text-muted-foreground">Name</dt>
-            <dd className="font-semibold">
-              {record.givenName} {record.familyName}
-            </dd>
-            <dt className="text-muted-foreground">Birth date</dt>
-            <dd>{formatDay(record.birthDate.toISOString())}</dd>
-            <dt className="text-muted-foreground">Hospital number</dt>
-            <dd className="font-mono">{record.mrn}</dd>
-          </dl>
-          <p className="mt-4 text-sm text-muted-foreground">
-            Something wrong? Please call us on {site.phone} or visit reception. Your appointments and results will appear in the portal as each part opens.
-          </p>
-        </Panel>
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <Panel title="Linked record" className="h-fit">
+            <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
+              <dt className="text-muted-foreground">Name</dt>
+              <dd className="font-semibold">
+                {record.givenName} {record.familyName}
+              </dd>
+              <dt className="text-muted-foreground">Birth date</dt>
+              <dd>{formatDay(record.birthDate.toISOString())}</dd>
+              <dt className="text-muted-foreground">Hospital number</dt>
+              <dd className="font-mono">{record.mrn}</dd>
+            </dl>
+            <p className="mt-4 text-sm text-muted-foreground">Something wrong? Please call us on {site.phone} or visit reception.</p>
+          </Panel>
+          <PatientAllergies overview={allergies} canReport />
+        </div>
       </div>
     );
   }

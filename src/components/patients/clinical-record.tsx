@@ -44,6 +44,7 @@ export function ClinicalRecord({
   careTeam,
   contact,
   linked,
+  allergies,
   notes,
   lab,
   medicines,
@@ -56,6 +57,8 @@ export function ClinicalRecord({
   careTeam: { name: string; role: string; since: string; isMe: boolean }[];
   contact: ContactDetailsValues | null;
   linked: boolean;
+  /** The allergies and alerts panel (src/components/allergies/allergy-forms.tsx). */
+  allergies: React.ReactNode;
   /** The visit notes panel (src/components/notes/staff-notes.tsx). */
   notes: React.ReactNode;
   /** The lab tests panel (src/components/lab/staff-lab.tsx). */
@@ -88,6 +91,7 @@ export function ClinicalRecord({
       />
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="min-w-0 space-y-6">
+          {allergies}
           {notes}
           {medicines}
           {lab}

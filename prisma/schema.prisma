@@ -78,6 +78,13 @@ model User {
   fillsRequested       PrescriptionFill[]    @relation("FillRequestedBy")
   fillsDecided         PrescriptionFill[]    @relation("FillDecidedBy")
   fillsHandled         PrescriptionFill[]    @relation("FillHandledBy")
+  /// Allergies and alerts: added, confirmed, closed; allergy list checks.
+  allergiesAdded       Allergy[]             @relation("AllergyAddedBy")
+  allergiesConfirmed   Allergy[]             @relation("AllergyConfirmedBy")
+  allergiesClosed      Allergy[]             @relation("AllergyClosedBy")
+  allergyChecks        AllergyCheck[]        @relation("AllergyCheckedBy")
+  alertsAdded          PatientAlert[]        @relation("AlertAddedBy")
+  alertsEnded          PatientAlert[]        @relation("AlertEndedBy")
 
   @@map("users")
 }
@@ -148,6 +155,9 @@ model Patient {
   familyAccess    FamilyAccess[]
   labOrders       LabOrder[]
   prescriptions   Prescription[]
+  allergies       Allergy[]
+  allergyChecks   AllergyCheck[]
+  alerts          PatientAlert[]
 
   @@index([familyName, birthDate])
   @@map("patients")
@@ -692,36 +702,39 @@ model LabResult {
 /// can only stop it. Kept with the hospital record. Hand-written SQL in the migration: CHECKs
 /// and triggers (see there).
 model Prescription {
-  id             String             @id @default(uuid(7)) @db.Uuid
-  patientId      String             @db.Uuid
-  patient        Patient            @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  id                 String             @id @default(uuid(7)) @db.Uuid
+  patientId          String             @db.Uuid
+  patient            Patient            @relation(fields: [patientId], references: [id], onDelete: Restrict)
   /// Code from src/config/medicines.ts, with name, strength and form copied from there.
-  medicineCode   String
-  medicineName   String
-  strength       String
-  form           String
-  unit           String
+  medicineCode       String
+  medicineName       String
+  strength           String
+  form               String
+  unit               String
   /// The doctor's instructions for the patient, for example "1 tablet twice a day".
-  dose           String
+  dose               String
   /// How many units are handed out each time.
-  quantity       Int
+  quantity           Int
   /// How many repeats the patient may ask for (each needs a doctor's yes).
-  repeatsAllowed Int                @default(0)
+  repeatsAllowed     Int                @default(0)
   /// What it is for, in plain words (optional, shown to the patient).
-  reason         String             @default("")
+  reason             String             @default("")
   /// A note for the pharmacy (optional).
-  pharmacyNote   String             @default("")
-  department     String?
-  prescribedById String?
-  prescribedBy   User?              @relation("RxPrescribedBy", fields: [prescribedById], references: [id], onDelete: SetNull)
-  createdAt      DateTime           @default(now()) @db.Timestamptz(3)
+  pharmacyNote       String             @default("")
+  department         String?
+  prescribedById     String?
+  prescribedBy       User?              @relation("RxPrescribedBy", fields: [prescribedById], references: [id], onDelete: SetNull)
+  createdAt          DateTime           @default(now()) @db.Timestamptz(3)
   /// active or stopped.
-  status         String             @default("active")
-  stoppedAt      DateTime?          @db.Timestamptz(3)
-  stoppedById    String?
-  stoppedBy      User?              @relation("RxStoppedBy", fields: [stoppedById], references: [id], onDelete: SetNull)
-  stopReason     String             @default("")
-  fills          PrescriptionFill[]
+  status             String             @default("active")
+  stoppedAt          DateTime?          @db.Timestamptz(3)
+  stoppedById        String?
+  stoppedBy          User?              @relation("RxStoppedBy", fields: [stoppedById], references: [id], onDelete: SetNull)
+  stopReason         String             @default("")
+  /// Prescribed although it matches an allergy on the record: why, and which allergies (ids).
+  allergyOverride    String             @default("")
+  allergyOverrideFor String[]           @default([]) @db.Uuid
+  fills              PrescriptionFill[]
 
   @@index([patientId, createdAt])
   @@map("prescriptions")
@@ -729,31 +742,107 @@ model Prescription {
 
 /// One hand-out of a prescription at the hospital pharmacy: the first one, or a repeat.
 model PrescriptionFill {
-  id             String       @id @default(uuid(7)) @db.Uuid
-  prescriptionId String       @db.Uuid
-  prescription   Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Restrict)
+  id              String       @id @default(uuid(7)) @db.Uuid
+  prescriptionId  String       @db.Uuid
+  prescription    Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Restrict)
   /// first or repeat.
-  kind           String
+  kind            String
   /// requested, to_dispense, dispensed, declined, not_dispensed or cancelled.
-  status         String
-  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  status          String
+  createdAt       DateTime     @default(now()) @db.Timestamptz(3)
   /// Repeats: who asked (the patient, or a family member who may act).
-  requestedById  String?
-  requestedBy    User?        @relation("FillRequestedBy", fields: [requestedById], references: [id], onDelete: SetNull)
+  requestedById   String?
+  requestedBy     User?        @relation("FillRequestedBy", fields: [requestedById], references: [id], onDelete: SetNull)
   /// patient or family.
-  requestedRole  String?
+  requestedRole   String?
   /// Repeats: the doctor who approved or declined.
-  decidedAt      DateTime?    @db.Timestamptz(3)
-  decidedById    String?
-  decidedBy      User?        @relation("FillDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
-  declineReason  String       @default("")
+  decidedAt       DateTime?    @db.Timestamptz(3)
+  decidedById     String?
+  decidedBy       User?        @relation("FillDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
+  declineReason   String       @default("")
+  /// Repeat approved although the medicine matches an allergy on the record: why.
+  allergyOverride String       @default("")
   /// The pharmacist who handed it out, or did not.
-  handledAt      DateTime?    @db.Timestamptz(3)
-  handledById    String?
-  handledBy      User?        @relation("FillHandledBy", fields: [handledById], references: [id], onDelete: SetNull)
-  pharmacyReason String       @default("")
+  handledAt       DateTime?    @db.Timestamptz(3)
+  handledById     String?
+  handledBy       User?        @relation("FillHandledBy", fields: [handledById], references: [id], onDelete: SetNull)
+  pharmacyReason  String       @default("")
 
   @@index([prescriptionId, createdAt])
   @@index([status, createdAt])
   @@map("prescription_fills")
+}
+
+/// An allergy on a patient's record. A doctor or nurse adds one (on the record at once), or the
+/// patient or a family member who may act reports one (until a doctor or nurse confirms it or not).
+/// Never deleted; what it is never changes (a database trigger checks this).
+model Allergy {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  patientId     String    @db.Uuid
+  patient       Patient   @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  /// A group code from src/config/allergies.ts, or null for another allergy (then otherName).
+  groupCode     String?
+  otherName     String    @default("")
+  /// What happens, in plain words (optional), for example "rash".
+  reaction      String    @default("")
+  /// severe, moderate, mild or unknown.
+  severity      String    @default("unknown")
+  /// reported, confirmed, not_confirmed or removed.
+  status        String
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  addedById     String?
+  addedBy       User?     @relation("AllergyAddedBy", fields: [addedById], references: [id], onDelete: SetNull)
+  /// doctor, nurse, patient or family.
+  addedRole     String
+  confirmedAt   DateTime? @db.Timestamptz(3)
+  confirmedById String?
+  confirmedBy   User?     @relation("AllergyConfirmedBy", fields: [confirmedById], references: [id], onDelete: SetNull)
+  /// Not confirmed or removed: when, by whom and why (the patient sees the reason).
+  closedAt      DateTime? @db.Timestamptz(3)
+  closedById    String?
+  closedBy      User?     @relation("AllergyClosedBy", fields: [closedById], references: [id], onDelete: SetNull)
+  closeReason   String    @default("")
+
+  @@index([patientId, createdAt])
+  @@index([status, createdAt])
+  @@map("allergies")
+}
+
+/// A doctor or nurse went through the allergy list with the patient. The newest one shows as
+/// "checked on ..." (or "No known allergies" when the list is empty).
+model AllergyCheck {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  patientId   String   @db.Uuid
+  patient     Patient  @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  checkedById String?
+  checkedBy   User?    @relation("AllergyCheckedBy", fields: [checkedById], references: [id], onDelete: SetNull)
+  /// doctor or nurse.
+  checkedRole String
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([patientId, createdAt])
+  @@map("allergy_checks")
+}
+
+/// An alert at the top of a patient's record, for example "Fall risk". Doctors and nurses add and end them.
+model PatientAlert {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  patientId String    @db.Uuid
+  patient   Patient   @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  /// A code from src/config/allergies.ts (ALERTS).
+  code      String
+  /// Optional detail, for example the language for "Needs an interpreter".
+  note      String    @default("")
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  addedById String?
+  addedBy   User?     @relation("AlertAddedBy", fields: [addedById], references: [id], onDelete: SetNull)
+  /// doctor or nurse.
+  addedRole String
+  endedAt   DateTime? @db.Timestamptz(3)
+  endedById String?
+  endedBy   User?     @relation("AlertEndedBy", fields: [endedById], references: [id], onDelete: SetNull)
+  endReason String    @default("")
+
+  @@index([patientId, createdAt])
+  @@map("patient_alerts")
 }
