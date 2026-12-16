@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { z } from "zod";
+import { StaffAllergies } from "@/components/allergies/allergy-forms";
 import { RoleGate } from "@/components/dashboard/role-gate";
 import { PatientChart } from "@/components/dashboard/clinical/chart/patient-chart";
 import { StaffLab } from "@/components/lab/staff-lab";
@@ -12,6 +13,7 @@ import { CLINICAL_ROLES, clinicalRoleOf } from "@/config/access";
 import { DEMO_MODE } from "@/config/demo";
 import { departmentsBySlug } from "@/config/departments";
 import { getClinicalPatient } from "@/data/clinical";
+import { allergyOverview } from "@/server/allergies/allergies";
 import { audit } from "@/server/audit";
 import { contactValues } from "@/server/privacy/profile";
 import { getDb } from "@/server/db";
@@ -58,7 +60,7 @@ export default async function Page({ params, searchParams }: Props) {
     return <BreakGlass patient={shown} />;
   }
 
-  const [departments, careTeam, contact, notes, visits, conversations, labOrders, prescriptions] = await Promise.all([
+  const [departments, careTeam, contact, notes, visits, conversations, labOrders, prescriptions, allergies] = await Promise.all([
     db.departmentCare.findMany({ where: { patientId: patient.id, endedAt: null }, select: { department: true, startedAt: true }, orderBy: { startedAt: "asc" } }),
     db.careTeamMember.findMany({
       where: { patientId: patient.id, endedAt: null },
@@ -71,7 +73,14 @@ export default async function Page({ params, searchParams }: Props) {
     role ? listConversationsForRecord({ kind: "staff", userId: user.id, role, viewer }, patient.id) : Promise.resolve([]),
     listLabOrdersForStaff(patient.id),
     listPrescriptionsForStaff(patient.id),
+    allergyOverview(patient.id),
   ]);
+  const activeAllergies = allergies.allergies.filter((a) => a.status === "reported" || a.status === "confirmed");
+  const safety = {
+    allergies: activeAllergies.map((a) => ({ id: a.id, groupCode: a.groupCode, otherName: a.otherName, status: a.status, label: a.label, severity: a.severity })),
+    alerts: allergies.alerts.filter((a) => !a.ended).map((a) => (a.note ? `${a.label} (${a.note})` : a.label)),
+    checked: !!allergies.lastCheck,
+  };
   const myDepartments = viewer.departments.map((slug) => ({ slug, name: departmentsBySlug[slug]?.name ?? slug }));
   // A new note starts on the visit asked for in the link, or else on my latest visit without a note of mine.
   const asked = (await searchParams).visit;
@@ -100,6 +109,7 @@ export default async function Page({ params, searchParams }: Props) {
       contact={contactValues(contact?.user?.contactDetails)}
       linked={!!contact?.userId}
       careTeam={careTeam.map((m) => ({ name: m.user.name, role: m.role, since: m.addedAt.toISOString(), isMe: m.userId === user.id }))}
+      allergies={<StaffAllergies patientId={patient.id} overview={allergies} />}
       notes={
         <StaffNotes
           patientId={patient.id}
@@ -109,7 +119,7 @@ export default async function Page({ params, searchParams }: Props) {
           defaultVisitId={defaultVisitId}
         />
       }
-      medicines={<StaffPrescriptions patientId={patient.id} prescriptions={prescriptions} myDepartments={myDepartments} isDoctor={role === "doctor"} />}
+      medicines={<StaffPrescriptions patientId={patient.id} prescriptions={prescriptions} myDepartments={myDepartments} isDoctor={role === "doctor"} safety={safety} />}
       lab={<StaffLab patientId={patient.id} orders={labOrders} myDepartments={myDepartments} canRelease={role === "doctor"} />}
       messages={
         <RecordMessages

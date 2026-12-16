@@ -22,7 +22,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   if (!z.uuid().safeParse(id).success) notFound();
   const entry = await fillForPharmacy(user.id, id);
   if (!entry) notFound();
-  const { fill, prescription, patient } = entry;
+  const { fill, prescription, patient, allergies } = entry;
 
   return (
     <div className="max-w-3xl">
@@ -37,6 +37,17 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         description={`Born ${formatDay(patient.birthDate)} · Hospital number ${patient.mrn}. Check these against the person's ID.`}
       />
       <div className="space-y-6">
+        <Panel title="Allergies on the record">
+          {allergies.length === 0 ? (
+            <p className="text-sm text-muted-foreground">None recorded. Ask the person when you hand out.</p>
+          ) : (
+            <ul className="list-disc space-y-1 pl-5 text-sm" aria-label="Allergies">
+              {allergies.map((a) => (
+                <li key={a}>{a}</li>
+              ))}
+            </ul>
+          )}
+        </Panel>
         <PrescriptionView rx={prescription} />
         {fill.status === "to_dispense" ? (
           <Panel title="Hand out">

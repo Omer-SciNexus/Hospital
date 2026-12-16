@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { overrideText } from "@/lib/allergies/rules";
 import { MEDICINE_CODES, RX_DOSE_MAX, RX_NOTE_MAX, RX_QUANTITY_MAX, RX_REASON_MAX, RX_REPEATS_MAX, type FillStatus } from "@/config/medicines";
 
 const reasonText = (what: string) => z.string().trim().min(1, `Please give a short reason${what}`).max(RX_NOTE_MAX, `The reason can have up to ${RX_NOTE_MAX} characters`);
@@ -17,6 +18,8 @@ export const prescribeSchema = z.object({
   reason: z.string().trim().max(RX_REASON_MAX, `"What it is for" can have up to ${RX_REASON_MAX} characters`).default(""),
   pharmacyNote: z.string().trim().max(RX_NOTE_MAX, `The note can have up to ${RX_NOTE_MAX} characters`).default(""),
   department: z.string().trim().max(60).optional(),
+  /** Why to prescribe although the medicine matches an allergy on the record. */
+  allergyOverride: overrideText,
 });
 export type PrescribeInput = z.input<typeof prescribeSchema>;
 
@@ -25,7 +28,7 @@ export type StopInput = z.input<typeof stopSchema>;
 
 /** A doctor answers a repeat request. Saying no needs a reason, which the patient sees. */
 export const decideSchema = z
-  .object({ fillId: z.uuid(), approve: z.boolean(), reason: z.string().trim().max(RX_NOTE_MAX).default("") })
+  .object({ fillId: z.uuid(), approve: z.boolean(), reason: z.string().trim().max(RX_NOTE_MAX).default(""), allergyOverride: overrideText })
   .refine((v) => v.approve || v.reason.length > 0, { message: "Please tell the patient why", path: ["reason"] });
 export type DecideInput = z.input<typeof decideSchema>;
 

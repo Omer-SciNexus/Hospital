@@ -295,6 +295,8 @@ A family member or carer can see a patient's record, and act for them if the pat
 - **Transparency**: the patient sees who has access, since when, and when each person last
   opened the record. The data download lists it too. Emails never contain health details.
 
+Code: `src/server/family/`, `src/components/family/`, rules in `src/lib/family/`.
+
 ### Lab tests and results
 
 Doctors and nurses order lab tests on the patient record, the lab enters the values, and a
@@ -334,9 +336,41 @@ Doctors prescribe medicines on the patient record; the hospital pharmacy hands t
   declines it with a reason. The database allows one open hand-out per prescription and never
   more repeats than allowed, also when two requests come at once.
 - Emails never name the medicine. Replace the starting list with the hospital formulary,
-  checked by a pharmacist, before real use. Allergies and interaction checks are not built yet.
+  checked by a pharmacist, before real use. Interaction checks are not built yet.
 
-Code: `src/server/family/`, `src/components/family/`, rules in `src/lib/family/`.
+Code: `src/server/prescriptions/`, `src/components/prescriptions/`, rules in `src/lib/prescriptions/`.
+
+### Allergies and alerts
+
+Allergies and alerts are shown at the top of the patient record (lists in
+`src/config/allergies.ts`).
+
+- **Allergies**: doctors and nurses with access add one from a list of groups (penicillins,
+  NSAIDs, peanuts, latex …) or type another one, with the reaction and how bad it is. It is on
+  the record at once. Patients (and family members with "see and act") report allergies under
+  "My hospital record"; a reported allergy already counts for the medicine check and shows on
+  the record as "reported by the patient". Doctors and nurses confirm it (and may correct the
+  reaction and severity) or do not add it, with a reason the patient sees. Reported allergies
+  waiting for a check are listed on `/dashboard/patients`.
+- **Removing**: a confirmed allergy can be removed with a reason (for example a negative test).
+  Nothing is deleted, and what an allergy is never changes (database trigger); one active entry
+  per allergy and patient.
+- **Checked**: "Checked with the patient" saves when the list was last gone through; with an
+  empty list the record shows "No known allergies".
+- **Prescribing**: each medicine in `src/config/medicines.ts` names its allergy groups. When a
+  doctor picks a medicine that matches an allergy (also a typed-in allergy that names the
+  medicine), a red warning shows and the doctor must write why to prescribe it anyway. The
+  reason is saved with the prescription. Approving a repeat needs a reason too when an allergy
+  was added later. The pharmacy sees the allergies and the reasons on each hand-out.
+- **Alerts**: doctors and nurses add and end alerts from a fixed list (pregnant, takes blood
+  thinners, fall risk, needs an interpreter …) with an optional note. They show on the record,
+  above the prescribing form, and to the patient.
+- The audit trail has ids only (`allergy.added`, `allergy.reported`, `allergy.confirmed`,
+  `allergy.not_confirmed`, `allergy.removed`, `allergy.checked`, `alert.added`, `alert.ended`).
+  The data download includes allergies, alerts and checks. A pharmacist should check the allergy
+  groups and the medicine links before real use.
+
+Code: `src/server/allergies/`, `src/components/allergies/`, rules in `src/lib/allergies/`.
 
 ## Useful commands
 

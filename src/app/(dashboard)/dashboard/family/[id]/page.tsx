@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, CalendarPlus } from "lucide-react";
 import { z } from "zod";
+import { PatientAllergies } from "@/components/allergies/allergy-forms";
 import { PageHeader, Panel } from "@/components/dashboard/page-header";
 import { FamilyVisitList, LeaveButton } from "@/components/family/family-forms";
 import { LabOrderView } from "@/components/lab/lab-order-view";
@@ -17,6 +18,7 @@ import { departmentsBySlug } from "@/config/departments";
 import { DEMO_MODE } from "@/config/demo";
 import { FAMILY_LEVELS, FAMILY_RELATIONS, type FamilyLevel, type FamilyRelation } from "@/config/family";
 import { REPLY_PROMISE } from "@/config/messages";
+import { allergyOverview } from "@/server/allergies/allergies";
 import { familyVisits, logFamilyView, myAccess } from "@/server/family/family";
 import { listLabOrdersForPatient } from "@/server/lab/lab";
 import { listPrescriptionsForPatient } from "@/server/prescriptions/prescriptions";
@@ -39,13 +41,14 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
 
   const canAct = access.level === "act";
   const actor = { kind: "family" as const, userId: user.id, patientId: access.patientId, accessId: access.id, canAct };
-  const [visits, notes, conversations, departments, labOrders, medicines] = await Promise.all([
+  const [visits, notes, conversations, departments, labOrders, medicines, allergies] = await Promise.all([
     familyVisits(access.patientId, access.patient.userId),
     listNotesForPatient(access.patientId),
     listConversations(actor),
     canAct ? departmentsForPatient(access.patientId) : Promise.resolve([]),
     listLabOrdersForPatient(access.patientId),
     listPrescriptionsForPatient(access.patientId),
+    allergyOverview(access.patientId),
   ]);
   await logFamilyView(user.id, access);
 
@@ -77,6 +80,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             )}
             {canAct && <p className="mt-2 text-xs text-muted-foreground">On the doctor&apos;s page, choose {access.patient.givenName} under &ldquo;Who is the visit for?&rdquo;.</p>}
           </Panel>
+          <PatientAllergies overview={allergies} canReport={canAct} forAccess={access.id} name={access.patient.givenName} />
           <Panel title="Medicines">
             <div className="space-y-4">
               {medicines.length === 0 ? (
