@@ -30,9 +30,12 @@ export async function loadDoctorEditor(doctor: { id: string; name: string; depar
     photo: photoUrl(profile.slug, photo?.updatedAt),
     departments: doctor.departments,
   };
-  const daysOffRows: DaysOffRow[] = daysOff.map((d) => {
-    const [first, last] = [day(d.firstDay), day(d.lastDay)];
-    return { id: d.id, firstDay: first, lastDay: last, note: d.note, label: first === last ? formatDayKey(first, "long") : `${formatDayKey(first)} – ${formatDayKey(last, "long")}` };
-  });
+  const daysOffRows = daysOff.map(daysOffRow);
   return { today, hours, visitMinutes: profile.visitMinutes, daysOff: daysOffRows, profile: profileData, hasHours: hours.length > 0 };
+}
+
+/** One row of the days off list, as the schedule screen shows it. */
+export function daysOffRow(d: { id: string; firstDay: Date; lastDay: Date; note: string }): DaysOffRow {
+  const [first, last] = [day(d.firstDay), day(d.lastDay)];
+  return { id: d.id, firstDay: first, lastDay: last, note: d.note, label: first === last ? formatDayKey(first, "long") : `${formatDayKey(first)} – ${formatDayKey(last, "long")}` };
 }
