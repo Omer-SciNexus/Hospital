@@ -10,7 +10,9 @@ import { zonedParts } from "@/lib/booking/time";
 import { audit } from "../audit";
 import { getDb } from "../db";
 import { requireSession } from "../session";
+import type { DaysOffRow } from "@/components/booking/schedule-editor";
 import { ensureProfile, findManagedDoctor } from "./doctors";
+import { daysOffRow } from "./editor";
 
 type Done = { ok: true; warning?: string } | { ok: false; error: string };
 
@@ -68,7 +70,8 @@ export async function saveSchedule(doctorId: string, input: ScheduleInput): Prom
   return { ok: true, warning: outsideWarning(await visitsOutsideHours(doctorId, hours), "outside the new hours") };
 }
 
-export async function addDaysOff(doctorId: string, input: DaysOffInput): Promise<Done> {
+/** Returns the new row too, so the list shows it even before the page refresh arrives. */
+export async function addDaysOff(doctorId: string, input: DaysOffInput): Promise<Done & { row?: DaysOffRow }> {
   const { user, doctor } = await managedDoctor(doctorId);
   if (!doctor) return { ok: false, error: "You can't change this doctor's days off." };
   const parsed = daysOffSchema.safeParse(input);
@@ -87,7 +90,7 @@ export async function addDaysOff(doctorId: string, input: DaysOffInput): Promise
     return firstDay <= day && day <= lastDay;
   }).length;
   refresh(doctorId);
-  return { ok: true, warning: outsideWarning(clashes, "on these days") };
+  return { ok: true, warning: outsideWarning(clashes, "on these days"), row: daysOffRow(created) };
 }
 
 export async function removeDaysOff(doctorId: string, id: string): Promise<Done> {

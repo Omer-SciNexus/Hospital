@@ -153,15 +153,21 @@ export function DaysOffPanel({ doctorId, daysOff, today }: { doctorId: string; d
   const [firstDay, setFirstDay] = useState("");
   const [lastDay, setLastDay] = useState("");
   const [note, setNote] = useState("");
+  // Added and removed here, shown at once: the list does not wait for the page refresh.
+  const [added, setAdded] = useState<DaysOffRow[]>([]);
+  const [removed, setRemoved] = useState<string[]>([]);
   const { pending, error, run } = useAction();
+  const rows = [...daysOff, ...added.filter((a) => !daysOff.some((d) => d.id === a.id))]
+    .filter((d) => !removed.includes(d.id))
+    .sort((a, b) => a.firstDay.localeCompare(b.firstDay));
 
   return (
     <Panel title="Days off" description="No visits can be booked on these days.">
-      {daysOff.length === 0 ? (
+      {rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">No days off planned.</p>
       ) : (
         <ul className="divide-y divide-border" aria-label="Days off">
-          {daysOff.map((d) => (
+          {rows.map((d) => (
             <li key={d.id} className="flex items-center gap-3 py-2 first:pt-0">
               <CalendarOff className="size-4 text-muted-foreground" aria-hidden />
               <div className="min-w-0 flex-1">
@@ -173,7 +179,16 @@ export function DaysOffPanel({ doctorId, daysOff, today }: { doctorId: string; d
                 size="sm"
                 disabled={pending}
                 aria-label={`Remove days off ${d.label}`}
-                onClick={() => run(() => removeDaysOff(doctorId, d.id), "Days off removed", () => router.refresh())}
+                onClick={() =>
+                  run(
+                    () => removeDaysOff(doctorId, d.id),
+                    "Days off removed",
+                    () => {
+                      setRemoved((r) => [...r, d.id]);
+                      router.refresh();
+                    },
+                  )
+                }
               >
                 <Trash2 aria-hidden /> Remove
               </Button>
@@ -186,12 +201,20 @@ export function DaysOffPanel({ doctorId, daysOff, today }: { doctorId: string; d
         className="mt-5 grid gap-3 sm:grid-cols-[1fr_1fr_1.4fr_auto] sm:items-end"
         onSubmit={(e) => {
           e.preventDefault();
-          run(() => addDaysOff(doctorId, { firstDay, lastDay: lastDay || firstDay, note }), "Days off added", () => {
-            setFirstDay("");
-            setLastDay("");
-            setNote("");
-            router.refresh();
-          });
+          run(
+            async () => {
+              const result = await addDaysOff(doctorId, { firstDay, lastDay: lastDay || firstDay, note });
+              if (result.ok && result.row) setAdded((a) => [...a, result.row!]);
+              return result;
+            },
+            "Days off added",
+            () => {
+              setFirstDay("");
+              setLastDay("");
+              setNote("");
+              router.refresh();
+            },
+          );
         }}
       >
         <div className="space-y-2">
