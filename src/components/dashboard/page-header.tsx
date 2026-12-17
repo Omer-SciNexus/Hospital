@@ -34,7 +34,9 @@ export function Panel({
   children,
   className,
   bodyClassName,
+  id,
 }: {
+  id?: string;
   title?: React.ReactNode;
   description?: React.ReactNode;
   action?: React.ReactNode;
@@ -43,7 +45,7 @@ export function Panel({
   bodyClassName?: string;
 }) {
   return (
-    <section className={cn("rounded-2xl border border-border bg-surface shadow-soft", className)}>
+    <section id={id} className={cn("scroll-mt-24 rounded-2xl border border-border bg-surface shadow-soft", className)}>
       {(title || action) && (
         <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
           <div className="min-w-0">

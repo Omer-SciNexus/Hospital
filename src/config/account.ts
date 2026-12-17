@@ -32,8 +32,12 @@ const doctorProfile: NavItem = { label: "My public profile", href: "/dashboard/d
 const visits: NavItem = { label: "Visits", href: "/dashboard/visits", icon: "CalendarCheck" };
 const doctorsAdmin: NavItem = { label: "Doctors", href: "/dashboard/doctors", icon: "Stethoscope" };
 const settings: NavItem = { label: "Account & security", href: "/dashboard/settings", icon: "ShieldCheck" };
+const wardBoard: NavItem = { label: "Ward board", href: "/dashboard/ward", icon: "BedDouble" };
+const whoIsWhere: NavItem = { label: "Who is where", href: "/dashboard/ward", icon: "BedDouble" };
+const handover: NavItem = { label: "Handover", href: "/dashboard/handover", icon: "ClipboardList" };
+const wardsAdmin: NavItem = { label: "Wards and beds", href: "/dashboard/wards", icon: "Building2" };
 
-const ALL_LIVE: NavItem[] = [overview, appointments, messages, myNotes, myResults, myVitals, labQueue, myMedicines, pharmacyQueue, family, myRecord, profile, schedule, doctorProfile, patients, visits, reception, staffAccounts, doctorsAdmin, accessReview, settings, privacy];
+const ALL_LIVE: NavItem[] = [overview, appointments, messages, myNotes, myResults, myVitals, labQueue, myMedicines, pharmacyQueue, family, myRecord, profile, schedule, doctorProfile, patients, wardBoard, handover, visits, reception, staffAccounts, doctorsAdmin, wardsAdmin, accessReview, settings, privacy];
 
 /** Live screens that have pages below them, for example /dashboard/reception/<record>. */
 const LIVE_SECTIONS = [reception.href, patients.href, doctorsAdmin.href, messages.href, family.href, labQueue.href, pharmacyQueue.href];
@@ -52,11 +56,12 @@ export function accountNavFor(roles: readonly string[]): NavItem[] {
     // Staff who are also patients use messages, lab results and medicines as staff (see those pages).
     ...(hasRole(roles, "patient") && clinicalRoleOf(roles) ? [appointments, myNotes, family, myRecord, profile] : []),
     ...(hasRole(roles, "doctor") ? [schedule, doctorProfile] : []),
-    ...(clinicalRoleOf(roles) ? [patients, labResults, prescriptions, messages] : []),
+    ...(clinicalRoleOf(roles) ? [patients, wardBoard, labResults, prescriptions, messages] : []),
+    ...(hasRole(roles, "nurse") ? [handover] : []),
     ...(hasRole(roles, "lab") ? [labQueue] : []),
     ...(hasRole(roles, "pharmacist") ? [pharmacyQueue] : []),
-    ...(hasRole(roles, "reception") ? [visits, reception] : []),
-    ...(hasRole(roles, "admin") ? [staffAccounts, doctorsAdmin, accessReview] : []),
+    ...(hasRole(roles, "reception") ? [visits, reception, ...(clinicalRoleOf(roles) ? [] : [whoIsWhere])] : []),
+    ...(hasRole(roles, "admin") ? [staffAccounts, doctorsAdmin, wardsAdmin, accessReview] : []),
     settings,
     privacy,
   ];

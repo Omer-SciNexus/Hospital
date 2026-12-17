@@ -45,6 +45,7 @@ export function ClinicalRecord({
   contact,
   linked,
   allergies,
+  stay,
   vitals,
   notes,
   lab,
@@ -60,6 +61,8 @@ export function ClinicalRecord({
   linked: boolean;
   /** The allergies and alerts panel (src/components/allergies/allergy-forms.tsx). */
   allergies: React.ReactNode;
+  /** The hospital stay panel (src/components/stays/stay-panel.tsx). */
+  stay: React.ReactNode;
   /** The vital signs panel (src/components/vitals/vitals-forms.tsx). */
   vitals: React.ReactNode;
   /** The visit notes panel (src/components/notes/staff-notes.tsx). */
@@ -101,6 +104,7 @@ export function ClinicalRecord({
           {lab}
         </div>
         <div className="space-y-6">
+          {stay}
           <Panel title="Under the care of">
             {departments.length === 0 ? (
               <p className="text-sm text-muted-foreground">No department right now.</p>

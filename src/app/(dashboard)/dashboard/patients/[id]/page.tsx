@@ -8,6 +8,7 @@ import { StaffLab } from "@/components/lab/staff-lab";
 import { RecordMessages } from "@/components/messages/record-messages";
 import { StaffPrescriptions } from "@/components/prescriptions/prescription-forms";
 import { StaffNotes } from "@/components/notes/staff-notes";
+import { StaffStay } from "@/components/stays/stay-panel";
 import { StaffVitals } from "@/components/vitals/vitals-forms";
 import { BreakGlass, ClinicalRecord } from "@/components/patients/clinical-record";
 import { CLINICAL_ROLES, clinicalRoleOf } from "@/config/access";
@@ -23,6 +24,7 @@ import { listConversationsForRecord } from "@/server/messages/messages";
 import { listNotesForStaff, noteVisitChoices } from "@/server/notes/notes";
 import { getPatientAccess } from "@/server/patients/access";
 import { listPrescriptionsForStaff } from "@/server/prescriptions/prescriptions";
+import { letterChoices, staysForStaff, wardChoices } from "@/server/stays/stays";
 import { requireAnyRole } from "@/server/session";
 import { listVitalsForStaff } from "@/server/vitals/vitals";
 
@@ -33,7 +35,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return { title: getClinicalPatient(id)?.name ?? "Patient chart" };
 }
 
-type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ visit?: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ visit?: string; letter?: string }> };
 
 export default async function Page({ params, searchParams }: Props) {
   const { id } = await params;
@@ -62,7 +64,7 @@ export default async function Page({ params, searchParams }: Props) {
     return <BreakGlass patient={shown} />;
   }
 
-  const [departments, careTeam, contact, notes, visits, conversations, labOrders, prescriptions, allergies, vitals] = await Promise.all([
+  const [departments, careTeam, contact, notes, visits, conversations, labOrders, prescriptions, allergies, vitals, stays, wards, letterStays] = await Promise.all([
     db.departmentCare.findMany({ where: { patientId: patient.id, endedAt: null }, select: { department: true, startedAt: true }, orderBy: { startedAt: "asc" } }),
     db.careTeamMember.findMany({
       where: { patientId: patient.id, endedAt: null },
@@ -77,6 +79,9 @@ export default async function Page({ params, searchParams }: Props) {
     listPrescriptionsForStaff(patient.id),
     allergyOverview(patient.id),
     listVitalsForStaff(patient.id),
+    staysForStaff(patient.id),
+    wardChoices(),
+    role === "doctor" ? letterChoices(patient.id) : Promise.resolve([]),
   ]);
   const activeAllergies = allergies.allergies.filter((a) => a.status === "reported" || a.status === "confirmed");
   const safety = {
@@ -86,7 +91,7 @@ export default async function Page({ params, searchParams }: Props) {
   };
   const myDepartments = viewer.departments.map((slug) => ({ slug, name: departmentsBySlug[slug]?.name ?? slug }));
   // A new note starts on the visit asked for in the link, or else on my latest visit without a note of mine.
-  const asked = (await searchParams).visit;
+  const { visit: asked, letter } = await searchParams;
   const defaultVisitId =
     visits.find((v) => v.id === asked)?.id ?? visits.find((v) => v.doctorId === user.id && !notes.some((n) => n.isMine && n.appointmentId === v.id))?.id ?? null;
   await audit({
@@ -113,14 +118,18 @@ export default async function Page({ params, searchParams }: Props) {
       linked={!!contact?.userId}
       careTeam={careTeam.map((m) => ({ name: m.user.name, role: m.role, since: m.addedAt.toISOString(), isMe: m.userId === user.id }))}
       allergies={<StaffAllergies patientId={patient.id} overview={allergies} />}
+      stay={role ? <StaffStay patientId={patient.id} current={stays.current} past={stays.past} wards={wards} role={role} /> : null}
       vitals={<StaffVitals patientId={patient.id} sets={vitals} isDoctor={role === "doctor"} />}
       notes={
         <StaffNotes
+          key={letter ?? "notes"}
           patientId={patient.id}
           notes={notes}
           visits={visits}
           myDepartments={viewer.departments.map((slug) => ({ slug, name: departmentsBySlug[slug]?.name ?? slug }))}
           defaultVisitId={defaultVisitId}
+          letterStays={letterStays}
+          letterFor={letter ?? null}
         />
       }
       medicines={<StaffPrescriptions patientId={patient.id} prescriptions={prescriptions} myDepartments={myDepartments} isDoctor={role === "doctor"} safety={safety} />}

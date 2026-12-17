@@ -1,4 +1,4 @@
-import { CalendarCheck, PenLine } from "lucide-react";
+import { BedDouble, CalendarCheck, PenLine } from "lucide-react";
 import { NOTE_FIELDS } from "@/config/notes";
 import type { ShownNote } from "@/lib/notes/types";
 import { Badge } from "@/components/ui/badge";
@@ -8,13 +8,14 @@ import { Badge } from "@/components/ui/badge";
  * The same view for patients and staff, so both read exactly the same record.
  */
 export function NoteView({ note, footer }: { note: ShownNote; footer?: React.ReactNode }) {
-  const heading = note.visit ? `Visit on ${note.visit}` : "Note without a visit";
+  const heading = note.stay ? `Discharge letter: ${note.stay}` : note.visit ? `Visit on ${note.visit}` : "Note without a visit";
+  const Icon = note.stay ? BedDouble : CalendarCheck;
   return (
     <article aria-label={heading} className="rounded-2xl border border-border p-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="flex items-center gap-2 font-bold">
-            <CalendarCheck className="size-4 text-primary" aria-hidden />
+            <Icon className="size-4 text-primary" aria-hidden />
             {heading}
           </h3>
           <p className="mt-1 text-sm text-muted-foreground">

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CalendarCheck, CalendarClock, ClipboardList, FileSearch, FlaskConical, IdCard, Pill, ShieldCheck, Users } from "lucide-react";
+import { BedDouble, CalendarCheck, CalendarClock, ClipboardList, FileSearch, FlaskConical, IdCard, Pill, ShieldCheck, Users } from "lucide-react";
 import { STAFF_IDLE_MINUTES, STAFF_SESSION_HOURS } from "@/config/roles";
 import { PageHeader, Panel } from "@/components/dashboard/page-header";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,8 @@ export function StaffOverview({
   labWaiting,
   pharmacyWaiting,
   scoresWaiting,
+  isNurse = false,
+  handoversWaiting = 0,
 }: {
   name: string;
   isAdmin: boolean;
@@ -33,6 +35,9 @@ export function StaffOverview({
   pharmacyWaiting: number;
   /** Patients whose NEWS2 warning score waits for a doctor. */
   scoresWaiting: number;
+  isNurse?: boolean;
+  /** Handovers given to this nurse that wait for their confirmation. */
+  handoversWaiting?: number;
   /** Booked visits today: the doctor's own, or all of them for reception. */
   visitsToday: number;
 }) {
@@ -75,6 +80,27 @@ export function StaffOverview({
             <Button asChild variant={scoresWaiting ? "primary" : "soft"} size="sm" className="mt-4">
               <Link href="/dashboard/patients">Open patients</Link>
             </Button>
+          </Panel>
+        )}
+        {isClinical && (
+          <Panel title="Wards">
+            <BedDouble className="size-8 text-primary" aria-hidden />
+            <p className="mt-3 text-sm text-muted-foreground">Beds and patients of your departments&apos; wards{isNurse ? ", and the shift handover" : ""}.</p>
+            {handoversWaiting > 0 && (
+              <p className="mt-2 text-sm font-semibold text-red-700 dark:text-red-300">
+                {handoversWaiting === 1 ? "A handover is" : `${handoversWaiting} handovers are`} waiting for you to confirm.
+              </p>
+            )}
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Button asChild variant="soft" size="sm">
+                <Link href="/dashboard/ward">Open ward board</Link>
+              </Button>
+              {isNurse && (
+                <Button asChild variant={handoversWaiting ? "primary" : "outline"} size="sm">
+                  <Link href="/dashboard/handover">Open handover</Link>
+                </Button>
+              )}
+            </div>
           </Panel>
         )}
         {isClinical && (
@@ -136,6 +162,15 @@ export function StaffOverview({
             <p className="mt-3 text-sm text-muted-foreground">Invite staff, change their access, and reset two-step login for a lost phone.</p>
             <Button asChild variant="soft" size="sm" className="mt-4">
               <Link href="/dashboard/staff">Open staff accounts</Link>
+            </Button>
+          </Panel>
+        )}
+        {isAdmin && (
+          <Panel title="Wards and beds">
+            <BedDouble className="size-8 text-primary" aria-hidden />
+            <p className="mt-3 text-sm text-muted-foreground">Set up wards for each department, add beds, and close a bed for cleaning or repair.</p>
+            <Button asChild variant="soft" size="sm" className="mt-4">
+              <Link href="/dashboard/wards">Open wards and beds</Link>
             </Button>
           </Panel>
         )}
