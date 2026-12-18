@@ -48,6 +48,7 @@ const sections: { title: string; body: string[] }[] = [
       "Allergies and alerts: the doctors and nurses caring for you record your allergies and alerts (for example pregnant or fall risk), so that nobody gives you a medicine you react to. The hospital pharmacy sees your allergies when it hands out a medicine. You can see them under My hospital record and tell us about an allergy there; a doctor or nurse checks it before it goes on the record and tells you if it was not added. Nothing is deleted: a removed allergy stays in the history with the reason.",
       "Vital signs: the doctors and nurses caring for you record measurements such as blood pressure, pulse, oxygen level, temperature and weight. From these the system works out an early warning score (NEWS2) that tells staff when a doctor should see you soon; you see the measurements under My vital signs, and family members with access see them too. A wrong entry is never deleted: it is marked as entered in error, with the reason.",
       "Hospital stays: when a doctor admits you, we record the ward, the bed and the reason, every bed or ward change, and when you went home and where to. Nurses keep short handover notes (SBAR) about you for the next shift; each handover is saved with the name of the nurse who gave it and the nurse who received it. You and family members with access see the department, the wards and the dates, and the discharge letter once a doctor signs it. Nothing is deleted: an admission made by mistake is marked as cancelled, with the reason.",
+      "Find my department: what you type in this chat on our website is sent to an AI service, Google Gemini, so it can suggest a department. We use Google's paid service, under which Google does not use it to improve its products; Google keeps it for a short time only to detect misuse. We do not save the chat, and it is not added to your record. Please don't type your name or other personal details there.",
       "Under Privacy & my data you can see when your record was opened, by which role and department, and why.",
       "We do not sell your data and we do not use it for advertising.",
     ],
@@ -55,7 +56,7 @@ const sections: { title: string; body: string[] }[] = [
   {
     title: "Where it is stored and for how long",
     body: [
-      "Your data is stored on servers in the European Union.",
+      "Your data is stored on servers in the European Union. The Find my department chat is the exception: Google may process it outside the European Union.",
       "Medical records are kept for the period the law requires. Account and security logs are kept only as long as needed.",
       `If you delete your online account, we close it at once and delete it after ${ACCOUNT_DELETION_DAYS} days; signing in before then keeps it. Your login, contact details, devices and sign-in data are deleted, and upcoming visits are cancelled. Your hospital record, with the visits linked to it, stays, because the law requires it.`,
     ],
