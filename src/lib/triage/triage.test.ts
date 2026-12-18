@@ -3,6 +3,7 @@ import { POST } from "@/app/api/triage/route";
 import { departmentsBySlug } from "@/config/departments";
 import { TRIAGE_DEPARTMENTS, TRIAGE_MAX_PATIENT_TURNS } from "@/config/triage";
 import { decide } from "./decide";
+import { GEMINI_DEFAULT_MODEL, GEMINI_REPLY_SCHEMA, geminiRequest, readGeminiReply } from "./gemini";
 import { mockReply } from "./mock";
 import { TRIAGE_SYSTEM_PROMPT } from "./prompt";
 import { resetRateLimits, takeLiveSlot } from "./rate-limit";
@@ -41,7 +42,9 @@ async function run(answers: string[]) {
 beforeEach(() => {
   resetRateLimits();
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   vi.stubEnv("ANTHROPIC_API_KEY", "");
+  vi.stubEnv("GEMINI_API_KEY", "");
 });
 
 describe("department list", () => {
@@ -192,5 +195,106 @@ describe("route safety", () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "fake");
     vi.stubEnv("TRIAGE_MODE", "test");
     expect(await chat([{ role: "user", content: "knee" }])).toMatchObject({ mode: "test" });
+  });
+});
+
+describe("Gemini", () => {
+  const done = ai({ status: "done", message: "", department: "orthopedics", reason: "Because your knee hurts.", summary: "Knee pain for a week." });
+  const answer = (reply: unknown, extra: object = {}) => ({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: JSON.stringify(reply) }] } }], ...extra });
+
+  function fakeGemini(...responses: Response[]) {
+    const fetchMock = vi.fn<typeof fetch>(async () => responses.shift() ?? new Response("{}", { status: 500 }));
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+
+  it("sends the rules, the chat in Gemini's roles and the reply shape", () => {
+    const body = geminiRequest([
+      { role: "user", content: "knee" },
+      { role: "assistant", content: "When did it start?" },
+      { role: "user", content: "last week" },
+    ]);
+    expect(body.systemInstruction.parts[0].text).toBe(TRIAGE_SYSTEM_PROMPT);
+    expect(body.contents.map((c) => c.role)).toEqual(["user", "model", "user"]);
+    expect(body.generationConfig.responseMimeType).toBe("application/json");
+    expect(body.generationConfig.responseJsonSchema).toBe(GEMINI_REPLY_SCHEMA);
+  });
+
+  it("offers Gemini exactly the departments of the list", () => {
+    expect(GEMINI_REPLY_SCHEMA.properties.department.anyOf[0]).toMatchObject({ enum: [...TRIAGE_DEPARTMENTS] });
+    expect(GEMINI_REPLY_SCHEMA.required).toHaveLength(6);
+  });
+
+  it("reads a reply and skips thought parts", () => {
+    expect(readGeminiReply(answer(done))).toEqual(done);
+    const withThought = { candidates: [{ finishReason: "STOP", content: { parts: [{ text: "thinking", thought: true }, { text: JSON.stringify(done) }] } }] };
+    expect(readGeminiReply(withThought)).toEqual(done);
+  });
+
+  it.each([
+    ["a blocked request", { promptFeedback: { blockReason: "SAFETY" } }],
+    ["no answer", { candidates: [] }],
+    ["a stopped answer", { candidates: [{ finishReason: "SAFETY", content: { parts: [] } }] }],
+    ["text that is not JSON", { candidates: [{ finishReason: "STOP", content: { parts: [{ text: "Hello!" }] } }] }],
+    ["the wrong shape", answer({ ...done, department: "astrology" })],
+  ])("refuses %s", (_name, body) => {
+    expect(() => readGeminiReply(body)).toThrow();
+  });
+
+  it("is used when only its key is set, with the key in a header", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "gemini-key");
+    const fetchMock = fakeGemini(new Response(JSON.stringify(answer(done))));
+    expect(await chat([{ role: "user", content: "my knee hurts" }])).toMatchObject({ kind: "result", department: "orthopedics", mode: "live" });
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_DEFAULT_MODEL}:generateContent`);
+    expect(url).not.toContain("gemini-key");
+    expect((init.headers as Record<string, string>)["x-goog-api-key"]).toBe("gemini-key");
+  });
+
+  it("follows GEMINI_MODEL", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "gemini-key");
+    vi.stubEnv("GEMINI_MODEL", "gemini-3.6-flash");
+    const fetchMock = fakeGemini(new Response(JSON.stringify(answer(done))));
+    await chat([{ role: "user", content: "my knee hurts" }]);
+    expect(String(fetchMock.mock.calls[0][0])).toContain("/gemini-3.6-flash:generateContent");
+  });
+
+  it("tries once more when Gemini is busy, then shows the phone number", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "gemini-key");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const fetchMock = fakeGemini(new Response("busy", { status: 503 }), new Response("busy", { status: 503 }));
+    const response = await post({ messages: [{ role: "user", content: "my knee hurts" }] });
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ kind: "unavailable", reason: "error", mode: "live" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not retry a wrong key", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "gemini-key");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const fetchMock = fakeGemini(new Response("bad key", { status: 403 }));
+    expect(await chat([{ role: "user", content: "my knee hurts" }])).toMatchObject({ kind: "unavailable" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows emergencies from Gemini's urgency", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "gemini-key");
+    fakeGemini(new Response(JSON.stringify(answer(ai({ urgency: "emergency" })))));
+    expect(await chat([{ role: "user", content: "my chest feels tight" }])).toMatchObject({ kind: "emergency" });
+  });
+
+  it("checks emergency words before asking Gemini", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "gemini-key");
+    const fetchMock = fakeGemini();
+    expect(await chat([{ role: "user", content: "I have chest pain" }])).toMatchObject({ kind: "emergency" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("stays in test mode when forced", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "gemini-key");
+    vi.stubEnv("TRIAGE_MODE", "test");
+    const fetchMock = fakeGemini();
+    expect(await chat([{ role: "user", content: "knee" }])).toMatchObject({ mode: "test" });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

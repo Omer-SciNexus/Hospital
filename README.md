@@ -537,7 +537,14 @@ docker compose --profile tools run --rm tasks
 ## The chatbot
 
 "Find my department" works without an AI key, in test mode with fake replies. To use the
-real AI, set `ANTHROPIC_API_KEY` in `.env`. `TRIAGE_MODE=test` forces test mode.
+real AI, set `ANTHROPIC_API_KEY` (Claude) or `GEMINI_API_KEY` (Google Gemini) in `.env`.
+Claude is used when both are set. `GEMINI_MODEL` picks another Gemini model (default
+`gemini-3.8-flash`). `TRIAGE_MODE=test` forces test mode.
+
+For Gemini, use a key from a Google project with billing on: Google's terms allow only its
+paid service for apps used in the EU, and only the paid service keeps prompts out of
+Google's product training. The emergency word check still runs before the AI on every
+message.
 
 ## Health data
 

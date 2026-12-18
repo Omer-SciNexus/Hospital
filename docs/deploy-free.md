@@ -84,6 +84,9 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
    TRIAGE_MODE=test
    ```
 
+   `TRIAGE_MODE=test` keeps "Find my department" on fixed example replies. For the real
+   AI, see [The chatbot's AI](#the-chatbots-ai) below.
+
    Then delete the text file.
 5. **Deploy**. The build first creates the database tables in Neon (you see
    "Applying database migrations" in the build log), then builds the app. About 5 minutes.
@@ -136,6 +139,18 @@ Staff accounts are made only by invite. The first one is made from your computer
 3. **Delete `.env.local`** afterwards, so your computer goes back to the local database.
 4. Open the link, choose a password, set up two-step login with an authenticator app.
    Invite everyone else from **Staff accounts** in the app.
+
+## The chatbot's AI
+
+"Find my department" uses Google Gemini when `GEMINI_API_KEY` is set.
+
+1. In [Google AI Studio](https://aistudio.google.com/apikey), create an API key, and turn on
+   billing for its project (Google's free tier is not allowed for apps used in the EU).
+2. In Google Cloud Billing, set a budget with an email alert, for example 10 €.
+3. In Vercel: add `GEMINI_API_KEY` (mark it Sensitive), delete `TRIAGE_MODE`, then Redeploy.
+
+The app caps AI use at 500 messages a day per server. If the key fails, the chat shows the
+hospital phone number; emergency words are still caught before the AI.
 
 ## How it runs from now on
 
