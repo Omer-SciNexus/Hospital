@@ -4,7 +4,7 @@ import { departmentsBySlug } from "@/config/departments";
 import { TRIAGE_DEPARTMENTS, TRIAGE_MAX_PATIENT_TURNS } from "@/config/triage";
 import { decide } from "./decide";
 import { GEMINI_DEFAULT_MODEL, GEMINI_REPLY_SCHEMA, geminiRequest, readGeminiReply } from "./gemini";
-import { mockReply } from "./mock";
+import { mockReply, painLevel } from "./mock";
 import { TRIAGE_SYSTEM_PROMPT } from "./prompt";
 import { resetRateLimits, takeLiveSlot } from "./rate-limit";
 import type { AiReply, ChatMessage, TriageResponse } from "./types";
@@ -129,6 +129,65 @@ describe("route in test mode", () => {
     expect(await run(["I feel tired", "a week", "3", "no", "yes"])).toMatchObject({ department: "internal-medicine" });
   });
 
+  it("asks what is wrong when the patient only says hello", async () => {
+    const first = await chat([{ role: "user", content: "Hello!" }]);
+    expect(first).toMatchObject({ kind: "question", message: expect.stringContaining("where it hurts") });
+    expect(await run(["hello", "my knee hurts", "3 days ago", "4", "no", "yes"])).toMatchObject({ kind: "result", department: "orthopedics" });
+  });
+
+  it.each([
+    [["my son has a fever", "since yesterday", "5", "no", "yes"], "pediatrics"],
+    [["My daughter is 6 and has a rash", "today", "3", "no", "yes"], "pediatrics"],
+    [["my 4 year old has a cough", "2 days", "4", "no", "yes"], "pediatrics"],
+    [["my child has a toothache", "today", "6", "no", "yes"], "dentistry"],
+    [["I'm 34 and my knee hurts", "a week", "4", "no", "yes"], "orthopedics"],
+    [["I am 5 months pregnant and the baby moves less", "today", "5", "no", "yes"], "obstetrics-gynecology"],
+  ])("sends children to pediatrics: %j", async (answers, department) => {
+    expect(await run(answers)).toMatchObject({ kind: "result", department });
+  });
+
+  it("asks a child's danger question for general problems", async () => {
+    const messages: ChatMessage[] = [{ role: "user", content: "my baby has a fever" }];
+    for (const answer of ["today", "6"]) {
+      const reply = await chat(messages);
+      messages.push({ role: "assistant", content: (reply as { message: string }).message }, { role: "user", content: answer });
+    }
+    expect(await chat(messages)).toMatchObject({ kind: "question", message: expect.stringContaining("hard to wake") });
+  });
+
+  it("asks again for a number from 1 to 10, once", async () => {
+    const messages: ChatMessage[] = [
+      { role: "user", content: "my knee hurts" },
+      { role: "assistant", content: "Thank you. This sounds related to your bones or joints. When did it start?" },
+      { role: "user", content: "today" },
+      { role: "assistant", content: "From 1 to 10, how bad is it right now?" },
+      { role: "user", content: "very bad" },
+    ];
+    const again = await chat(messages);
+    expect(again).toMatchObject({ kind: "question", message: expect.stringContaining("number from 1") });
+    messages.push({ role: "assistant", content: (again as { message: string }).message }, { role: "user", content: "really bad" });
+    expect(await chat(messages)).toMatchObject({ kind: "question", message: expect.stringContaining("unable to move") });
+  });
+
+  it("keeps the complaint and adds the correction", async () => {
+    const answers = ["I have a headache", "2 days", "5", "no", "no", "it started 5 days ago"];
+    const messages: ChatMessage[] = [];
+    let last: TriageResponse | undefined;
+    for (const content of answers) {
+      messages.push({ role: "user", content });
+      last = await chat(messages);
+      if (last.kind === "question" || last.kind === "confirm") messages.push({ role: "assistant", content: last.message });
+    }
+    expect(last).toMatchObject({ kind: "confirm" });
+    const text = (last as { message: string }).message;
+    expect(text).toContain('"I have a headache"');
+    expect(text).toContain("it started 5 days ago");
+  });
+
+  it("reads the pain level from the answer", () => {
+    expect([painLevel("7"), painLevel("about 6 out of 10"), painLevel("8/10"), painLevel("10"), painLevel("very bad"), painLevel("100")]).toEqual([7, 6, 8, 10, null, null]);
+  });
+
   it("mock never returns a department outside the list", () => {
     const reply = mockReply([{ role: "user", content: "x" }]);
     expect(reply.department).toBeNull();
@@ -155,7 +214,8 @@ describe("route safety", () => {
       { role: "assistant", content: "Do you have chest pain?" },
       { role: "user", content: "a few days" },
     ];
-    expect(await chat(messages)).toMatchObject({ kind: "question" });
+    // Any normal next step: the words "chest pain" were the assistant's, not the patient's.
+    expect(["question", "confirm"]).toContain((await chat(messages)).kind);
   });
 
   it("never sends an emergency to the rate limit", async () => {
